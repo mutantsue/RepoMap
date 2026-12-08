@@ -39,6 +39,8 @@ pub struct GraphRequest {
     pub max_nodes: usize,
     /// Show external packages imported by the project as nodes.
     pub include_external: bool,
+    /// Relationship kinds to include (all but containment when empty).
+    pub kinds: Vec<EdgeKind>,
 }
 
 /// A node of the aggregated graph.
@@ -138,7 +140,9 @@ pub fn build(snapshot: SnapshotId, graph: &SnapshotGraph, request: &GraphRequest
     let mut unresolved: HashMap<String, u32> = HashMap::new();
     let mut external: HashMap<String, u32> = HashMap::new();
     for edge in &graph.edges {
-        if edge.kind == EdgeKind::Contains {
+        if edge.kind == EdgeKind::Contains
+            || (!request.kinds.is_empty() && !request.kinds.contains(&edge.kind))
+        {
             continue;
         }
         let Some(source) = owner.get(&edge.source) else {

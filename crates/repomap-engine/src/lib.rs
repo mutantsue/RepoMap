@@ -7,26 +7,34 @@
 //! watching. See ADR-0002 for why this crate exists.
 
 pub mod changes;
+pub mod cycles;
 pub mod doctor;
 pub mod error;
 pub mod graph;
+pub mod impact;
 pub mod index;
 pub mod project;
 pub mod retention;
+pub mod target;
 
 use std::path::{Path, PathBuf};
 
 use repomap_core::scan::{ScanReport, Scanner};
-use repomap_core::{AnalysisLevel, AppDirs, CancellationToken, Config, ConfigLoader, Language};
+use repomap_core::{
+    AnalysisLevel, AppDirs, Budget, CancellationToken, Config, ConfigLoader, Language, SnapshotId,
+};
 use repomap_storage::ProjectStore;
 use rusqlite::Connection;
 use serde::Serialize;
 
 pub use changes::{DiffReport, DiffRequest, HistoryReport, SnapshotRef};
+pub use cycles::{CyclesReport, CyclesRequest};
 pub use error::{Error, ErrorKind, Result};
 pub use graph::{GraphLevel, GraphRequest, GraphView};
+pub use impact::{ImpactReport, ImpactRequest};
 pub use index::{IncrementalStats, IndexMode, IndexReport, Progress};
 pub use retention::{GcOutcome, PinOutcome};
+pub use target::{EntityRef, Target};
 
 /// One snapshot in a listing.
 #[derive(Debug, Clone, Serialize)]
@@ -247,12 +255,36 @@ impl Engine {
 
     /// Builds an aggregated dependency graph from the current snapshot.
     pub fn graph(&self, root: &Path, request: &GraphRequest) -> Result<GraphView> {
+        let (_, conn, snapshot) = self.current(root)?;
+        let stored = repomap_storage::load_graph(&conn, snapshot)?;
+        Ok(graph::build(snapshot, &stored, request))
+    }
+
+    /// Finds what depends, directly or indirectly, on a file or symbol of
+    /// the current snapshot.
+    pub fn impact(
+        &self,
+        root: &Path,
+        request: &ImpactRequest,
+        budget: &Budget,
+    ) -> Result<ImpactReport> {
+        let (root, conn, snapshot) = self.current(root)?;
+        impact::run(&conn, &root, snapshot, request, budget)
+    }
+
+    /// Finds dependency cycles in the current snapshot.
+    pub fn cycles(&self, root: &Path, request: &CyclesRequest) -> Result<CyclesReport> {
+        let (_, conn, snapshot) = self.current(root)?;
+        let stored = repomap_storage::load_graph(&conn, snapshot)?;
+        Ok(cycles::run(snapshot, &stored, request))
+    }
+
+    fn current(&self, root: &Path) -> Result<(PathBuf, Connection, SnapshotId)> {
         let (root, conn) = self.reader(root)?;
         let Some(snapshot) = repomap_storage::current_snapshot(&conn)? else {
             return Err(repomap_storage::Error::NotIndexed(root).into());
         };
-        let stored = repomap_storage::load_graph(&conn, snapshot)?;
-        Ok(graph::build(snapshot, &stored, request))
+        Ok((root, conn, snapshot))
     }
 
     /// The analysis level this build provides for a language.

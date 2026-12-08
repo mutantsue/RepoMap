@@ -58,8 +58,8 @@ code modification, being an IDE, or presenting static analysis as runtime tracin
 | Incremental re-analysis (parse cache, dependency-driven re-resolution) | `update` | background | available (CLI) |
 | Symbol lineage (renames, moves, splits, merges, Git rename evidence) | `index` | History | available (CLI) |
 | File / symbol / edge diff, symbol history | `diff`, `history` | Changes | available (CLI) |
-| Impact analysis with evidence paths | `impact` | Impact | planned (v0.4) |
-| Cycle detection (SCC) | `cycles` | Dependencies | planned (v0.4) |
+| Impact analysis with evidence paths and related tests | `impact` | Impact | available (CLI) |
+| Cycle detection (SCC) | `cycles` | Dependencies | available (CLI) |
 | Static flow tracing and flow diff | `flow`, `flow-diff` | Flow | planned (v0.4) |
 | Search | `search` | Search | planned (v0.4) |
 | AI context builder | `context` | AI Context | planned (v0.4) |

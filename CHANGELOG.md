@@ -84,3 +84,8 @@ explicitly.
   parent with `--parents`) and `repomap history` (names, locations, and change
   events of a symbol along first parents). Past revisions are analyzed from
   Git objects on demand.
+- `repomap impact` (direct and indirect dependents of a file or symbol with
+  evidence paths, confidence, related tests, and relationships broken since
+  the parent snapshot) and `repomap cycles` (strongly connected groups at
+  file, module, or package level with an example cycle and the lightest
+  edges). Graph algorithms work against the new `GraphRead` trait.

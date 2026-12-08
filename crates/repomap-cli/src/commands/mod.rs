@@ -5,6 +5,7 @@ pub mod cache;
 pub mod diff;
 pub mod doctor;
 pub mod graph;
+pub mod impact;
 pub mod index;
 pub mod info;
 pub mod scan;

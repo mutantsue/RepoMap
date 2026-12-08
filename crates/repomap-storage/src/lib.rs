@@ -13,6 +13,7 @@
 pub mod cache;
 pub mod db;
 pub mod error;
+pub mod graph;
 pub mod history;
 pub mod lock;
 pub mod paths;
@@ -25,6 +26,7 @@ pub mod write;
 
 pub use db::SCHEMA_VERSION;
 pub use error::{Error, Result};
+pub use graph::GraphIndex;
 pub use history::{
     Members, SnapshotRow, commit_snapshot, current_snapshot, list_snapshots, members,
 };

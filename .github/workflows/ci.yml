@@ -137,6 +137,8 @@ jobs:
           ./target/debug/repomap snapshot gc tests/fixtures/basic --dry-run
           ./target/debug/repomap diff tests/fixtures/basic --from HEAD --to WORKTREE
           ./target/debug/repomap history tests/fixtures/basic --symbol verify
+          ./target/debug/repomap impact tests/fixtures/basic --symbol verify
+          ./target/debug/repomap cycles tests/fixtures/basic --level module
 
   deny:
     name: Dependency policy

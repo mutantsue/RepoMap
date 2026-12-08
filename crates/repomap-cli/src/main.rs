@@ -88,6 +88,8 @@ fn run(cli: &Cli, cancel: &CancellationToken) -> Result<u8> {
         }
         Command::Diff(args) => commands::diff::run(&engine, args, &cli.global, cancel, &mut out),
         Command::History(args) => commands::diff::history(&engine, args, &mut out),
+        Command::Impact(args) => commands::impact::run(&engine, args, cancel, &mut out),
+        Command::Cycles(args) => commands::impact::cycles(&engine, args, &mut out),
         Command::Snapshot(SnapshotCommand::Gc(args)) => {
             commands::snapshot::gc(&engine, args, &cli.global, cancel, &mut out)
         }

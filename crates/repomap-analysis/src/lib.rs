@@ -12,6 +12,7 @@
 //! This crate is pure: it performs no database or Git access, so every
 //! algorithm can be tested in isolation.
 
+pub mod algo;
 pub mod languages;
 pub mod model;
 pub mod parse;

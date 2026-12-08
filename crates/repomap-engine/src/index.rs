@@ -1127,6 +1127,7 @@ mod tests {
                     depth: 2,
                     max_nodes: 10,
                     include_external: false,
+                    kinds: Vec::new(),
                 },
             )
             .unwrap();

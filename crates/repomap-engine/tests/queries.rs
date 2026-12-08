@@ -1,0 +1,280 @@
+//! Impact and cycle queries end to end.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::fs;
+use std::path::Path;
+use std::time::{Duration, SystemTime};
+
+use repomap_core::{AppDirs, Budget, CancellationToken, Config, EdgeKind, Truncation};
+use repomap_engine::{
+    CyclesRequest, Engine, ErrorKind, GraphLevel, ImpactReport, ImpactRequest, Target,
+};
+
+struct Project {
+    src: tempfile::TempDir,
+    _data: tempfile::TempDir,
+    engine: Engine,
+    stamp: u64,
+}
+
+impl Project {
+    fn new(files: &[(&str, &str)]) -> Self {
+        let src = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let engine = Engine::with_dirs(AppDirs::new(data.path(), data.path()));
+        let mut p = Self {
+            src,
+            _data: data,
+            engine,
+            stamp: 0,
+        };
+        for (rel, text) in files {
+            p.write(rel, text);
+        }
+        p.engine
+            .index(
+                p.root(),
+                &Config::default(),
+                &CancellationToken::new(),
+                &|_| {},
+            )
+            .unwrap();
+        p
+    }
+
+    fn root(&self) -> &Path {
+        self.src.path()
+    }
+
+    fn write(&mut self, rel: &str, text: &str) {
+        self.stamp += 1;
+        let path = self.root().join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, text).unwrap();
+        let file = fs::File::options().write(true).open(&path).unwrap();
+        file.set_modified(
+            SystemTime::now() - Duration::from_secs(7200) + Duration::from_secs(self.stamp),
+        )
+        .unwrap();
+    }
+
+    fn update(&self) {
+        self.engine
+            .update(
+                self.root(),
+                &Config::default(),
+                &CancellationToken::new(),
+                &|_| {},
+            )
+            .unwrap();
+    }
+
+    fn impact(&self, target: Target, budget: &Budget) -> ImpactReport {
+        let request = ImpactRequest {
+            target,
+            kinds: Vec::new(),
+            include_previous: true,
+        };
+        self.engine.impact(self.root(), &request, budget).unwrap()
+    }
+}
+
+const SERVICE: &str = "def load(path):\n    return open(path).read()\n\n\ndef save(path, text):\n    return len(text)\n";
+const API: &str = "from service import load\n\n\ndef handler(path):\n    return load(path)\n";
+const CLI: &str = "from api import handler\n\n\ndef main():\n    return handler('x')\n";
+const TEST: &str = "from api import handler\n\n\ndef test_handler():\n    assert handler('x')\n";
+const TEST_SERVICE: &str = "def test_nothing():\n    pass\n";
+
+fn project() -> Project {
+    Project::new(&[
+        ("service.py", SERVICE),
+        ("api.py", API),
+        ("cli.py", CLI),
+        ("tests/test_api.py", TEST),
+        ("tests/test_service.py", TEST_SERVICE),
+    ])
+}
+
+fn names(entries: &[repomap_engine::impact::ImpactEntry]) -> Vec<String> {
+    entries.iter().map(|e| e.entity.label()).collect()
+}
+
+#[test]
+fn symbol_impact_with_evidence_and_tests() {
+    let p = project();
+    let report = p.impact(Target::Symbol("load".into()), &Budget::default());
+    assert!(!report.target_removed);
+    assert_eq!(report.target.qualified_name, "load");
+    let direct = names(&report.direct);
+    assert!(
+        direct.iter().any(|n| n.starts_with("handler")),
+        "{direct:?}"
+    );
+    // Imports point at the module, so they show up in file impact only.
+    assert!(!direct.iter().any(|n| n == "api.py"), "{direct:?}");
+    let indirect = names(&report.indirect);
+    assert!(
+        indirect.iter().any(|n| n.starts_with("main")),
+        "{indirect:?}"
+    );
+    assert!(
+        indirect.iter().any(|n| n.starts_with("test_handler")),
+        "{indirect:?}"
+    );
+
+    let main = report
+        .indirect
+        .iter()
+        .find(|e| e.entity.qualified_name == "main")
+        .unwrap();
+    assert_eq!(main.depth, 2);
+    let hops: Vec<_> = main
+        .evidence
+        .iter()
+        .map(|h| (h.kind, h.source.as_str(), h.target.as_str()))
+        .collect();
+    assert_eq!(
+        hops,
+        [("CALLS", "main", "handler"), ("CALLS", "handler", "load")]
+    );
+    assert_eq!(main.evidence[0].at.as_deref(), Some("cli.py:5"));
+
+    let tests: Vec<_> = report
+        .tests
+        .iter()
+        .map(|t| (t.path.as_str(), t.reason))
+        .collect();
+    assert!(
+        tests.contains(&("tests/test_api.py", "depends")),
+        "{tests:?}"
+    );
+    assert!(
+        tests.contains(&("tests/test_service.py", "name")),
+        "{tests:?}"
+    );
+    assert!(
+        report
+            .files
+            .iter()
+            .any(|f| f.path == "tests/test_api.py" && f.test)
+    );
+}
+
+#[test]
+fn file_impact_and_limits() {
+    let p = project();
+    let report = p.impact(Target::File("service.py".into()), &Budget::default());
+    assert_eq!(report.target.kind, "file");
+    assert!(report.changed >= 3, "the file and its two functions");
+    let direct = names(&report.direct);
+    assert!(
+        direct.iter().any(|n| n.starts_with("handler")),
+        "{direct:?}"
+    );
+    assert!(
+        direct.iter().any(|n| n == "api.py"),
+        "the import counts: {direct:?}"
+    );
+
+    let shallow = p.impact(
+        Target::File("./service.py".into()),
+        &Budget::default().with_depth(1),
+    );
+    assert!(shallow.indirect.is_empty());
+    assert_eq!(shallow.truncated, Some(Truncation::Depth));
+
+    let imports_only = p.engine.impact(
+        p.root(),
+        &ImpactRequest {
+            target: Target::File("service.py".into()),
+            kinds: vec![EdgeKind::Imports],
+            include_previous: false,
+        },
+        &Budget::default(),
+    );
+    let imports_only = imports_only.unwrap();
+    assert_eq!(names(&imports_only.direct), ["api.py"]);
+    assert!(names(&imports_only.indirect).contains(&"cli.py".to_owned()));
+
+    let missing = p.engine.impact(
+        p.root(),
+        &ImpactRequest {
+            target: Target::File("nope.py".into()),
+            kinds: Vec::new(),
+            include_previous: true,
+        },
+        &Budget::default(),
+    );
+    assert_eq!(missing.unwrap_err().kind(), ErrorKind::Usage);
+}
+
+#[test]
+fn deleted_declaration_reports_broken_dependents() {
+    let mut p = project();
+    p.write(
+        "service.py",
+        "def save(path, text):\n    return len(text)\n",
+    );
+    p.update();
+    let report = p.impact(Target::Symbol("load".into()), &Budget::default());
+    assert!(report.target_removed);
+    let handler = report
+        .direct
+        .iter()
+        .find(|e| e.entity.qualified_name == "handler")
+        .expect("handler called load before the edit");
+    assert!(handler.previous);
+    assert!(report.previous.is_some());
+}
+
+#[test]
+fn import_cycles_by_level() {
+    let p = Project::new(&[
+        (
+            "pkg/a.py",
+            "from pkg.b import fb\n\n\ndef fa():\n    return fb()\n",
+        ),
+        (
+            "pkg/b.py",
+            "from pkg.c import fc\n\n\ndef fb():\n    return fc()\n",
+        ),
+        (
+            "pkg/c.py",
+            "from pkg.a import fa\n\n\ndef fc():\n    return fa()\n",
+        ),
+        ("pkg/d.py", "from pkg.a import fa\n"),
+        ("other/e.py", "from pkg.d import fa\n"),
+    ]);
+    let files = p
+        .engine
+        .cycles(
+            p.root(),
+            &CyclesRequest {
+                level: GraphLevel::File,
+                kinds: Vec::new(),
+                include_candidates: false,
+            },
+        )
+        .unwrap();
+    assert_eq!(files.groups.len(), 1, "{:?}", files.groups);
+    let group = &files.groups[0];
+    assert_eq!(group.nodes, ["pkg/a.py", "pkg/b.py", "pkg/c.py"]);
+    assert_eq!(
+        group.example,
+        ["pkg/a.py", "pkg/b.py", "pkg/c.py", "pkg/a.py"]
+    );
+    assert!(!group.weakest.is_empty());
+
+    let packages = p
+        .engine
+        .cycles(
+            p.root(),
+            &CyclesRequest {
+                level: GraphLevel::Package,
+                kinds: Vec::new(),
+                include_candidates: false,
+            },
+        )
+        .unwrap();
+    assert!(packages.groups.is_empty(), "other -> pkg only");
+}

@@ -21,8 +21,8 @@ implemented are listed in the [roadmap](roadmap.md).
 | `repomap update <path>` | Incremental analysis of changes since the last snapshot. | v0.3 (available) |
 | `repomap diff <path> --from <rev> --to <rev>` | File, symbol, and edge diff between snapshots. | v0.3 (available) |
 | `repomap history <path> --symbol <name\|id>` | Lineage, past names/locations, and commits for a symbol. | v0.3 (available) |
-| `repomap impact <path> --file <path> \| --symbol <name>` | Direct and indirect impact with evidence paths and related tests. | v0.4 |
-| `repomap cycles <path> [--level ...]` | Dependency cycles (SCC groups). | v0.4 |
+| `repomap impact <path> --file <path> \| --symbol <name>` | Direct and indirect impact with evidence paths and related tests. | v0.4 (available) |
+| `repomap cycles <path> [--level ...]` | Dependency cycles (SCC groups). | v0.4 (available) |
 | `repomap flow <path> --symbol <s> --direction callees\|callers [--depth N]` | Static flow from or to a symbol. | v0.4 |
 | `repomap flow <path> --from-symbol <a> --to-symbol <b> [--top-k K]` | Bounded path search between symbols. | v0.4 |
 | `repomap flow-diff <path> --from <rev> --to <rev> --symbol <s>` | Compare flows between snapshots. | v0.4 |
@@ -145,6 +145,46 @@ snapshot DAG along first parents. It reports every name and path the symbol
 has had, one entry per snapshot where it was added, changed, renamed, moved,
 or removed (with the commit and summary when the snapshot came from Git), and
 related lineage events such as splits and merges.
+
+### `impact`
+
+`repomap impact <path> --file <path> | --symbol <name|id:N> [--depth N]
+[--max-nodes N] [--kind calls,imports,...] [--no-previous]` lists what
+depends on the target in the current snapshot. A file or class counts as
+changed together with everything it contains. Dependents are found by
+following relationships backwards (calls, references, imports, exports,
+inheritance, implementation; `--kind` narrows this), breadth first, up to
+`--depth` edges (default 4) and `--max-nodes` entities (default 5000).
+
+- **Direct** entries depend on the target itself, **indirect** ones through
+  other entities. Each comes with an evidence path (every hop with its
+  relationship, location, and confidence), the weakest confidence along the
+  path, and whether a candidate (name-based, ambiguous) resolution was used.
+- **Files** aggregates the entries per file.
+- **Related tests** are test symbols that depend on the target, plus test
+  files named after the target's module (`test_service.py`,
+  `service.spec.ts`, `tests/service.rs`) that have no dependency path.
+- Imports point at modules, so they appear in file impact, not symbol impact.
+- Relationships that existed in the parent snapshot but broke in the current
+  one (for example, the target was deleted and its callers are now
+  unresolved) are included and marked; `--no-previous` turns this off. A
+  deleted target is looked up in the parent snapshot.
+- The number of unresolved and external references in affected code is
+  reported, since they can hide further impact.
+
+When a limit stops the traversal the result says why and the command exits
+with code 3.
+
+### `cycles`
+
+`repomap cycles <path> [--level file|module|package] [--kind ...]
+[--include-candidates]` projects the current snapshot onto files, modules
+(directories), or packages (top-level directories) and reports strongly
+connected groups, largest first. Each group lists its nodes, the edges
+between them with their underlying relationship counts, a shortest example
+cycle, and its lightest edges as a hint for where to break it. Candidate
+resolutions are ignored unless `--include-candidates` is given, because
+ambiguous name matches create cycles that do not exist.
 
 ### Revisions
 

@@ -90,6 +90,73 @@ pub enum Command {
     Diff(DiffArgs),
     /// Show how a symbol changed across snapshots: names, files, lineage.
     History(HistoryArgs),
+    /// Show what depends, directly or indirectly, on a file or symbol.
+    Impact(ImpactArgs),
+    /// Find dependency cycles at file, module, or package level.
+    Cycles(CyclesArgs),
+}
+
+/// Relationship kind filter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Relation {
+    /// Calls.
+    Calls,
+    /// Non-call references.
+    References,
+    /// Imports and `use` declarations.
+    Imports,
+    /// Exports and re-exports.
+    Exports,
+    /// Class inheritance.
+    Inherits,
+    /// Interface or trait implementation.
+    Implements,
+    /// Package or module dependencies.
+    DependsOn,
+}
+
+/// Arguments of `impact`.
+#[derive(Debug, Args)]
+#[command(group(clap::ArgGroup::new("target").required(true).args(["file", "symbol"])))]
+pub struct ImpactArgs {
+    /// Project root directory.
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+    /// Project-relative path of the changed file.
+    #[arg(long, value_name = "PATH")]
+    pub file: Option<String>,
+    /// Changed symbol: name, qualified name, or `id:<entity_id>`.
+    #[arg(long, value_name = "SYMBOL")]
+    pub symbol: Option<String>,
+    /// Maximum number of edges between the target and an affected entity.
+    #[arg(long, value_name = "N", default_value_t = 4)]
+    pub depth: u32,
+    /// Maximum number of affected entities.
+    #[arg(long, value_name = "N", default_value_t = 5000)]
+    pub max_nodes: usize,
+    /// Only follow these relationship kinds (repeatable, comma-separated).
+    #[arg(long = "kind", value_enum, value_delimiter = ',')]
+    pub kinds: Vec<Relation>,
+    /// Ignore relationships that only exist in the parent snapshot.
+    #[arg(long)]
+    pub no_previous: bool,
+}
+
+/// Arguments of `cycles`.
+#[derive(Debug, Args)]
+pub struct CyclesArgs {
+    /// Project root directory.
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+    /// Aggregation level.
+    #[arg(long, value_enum, default_value_t = Level::File)]
+    pub level: Level,
+    /// Only count these relationship kinds (repeatable, comma-separated).
+    #[arg(long = "kind", value_enum, value_delimiter = ',')]
+    pub kinds: Vec<Relation>,
+    /// Also count relationships that are only candidate resolutions.
+    #[arg(long)]
+    pub include_candidates: bool,
 }
 
 /// Arguments of `diff`.

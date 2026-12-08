@@ -66,7 +66,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ planned
 
 | # | Commit | Scope | Delivers | Status |
 |---|---|---|---|---|
-| 18 | `feat(analysis): add impact analysis and cycle detection` | `GraphRead` trait in core with storage implementation, bounded reverse traversal, direct/indirect impact, related test discovery, evidence paths, impact across deleted edges via previous graph, Tarjan SCC on file/module/package projections; `impact`, `cycles` | FR-07, FR-08 | ⬜ |
+| 18 | `feat(analysis): add impact analysis and cycle detection` | `GraphRead` trait in core with storage implementation, bounded reverse traversal, direct/indirect impact, related test discovery, evidence paths, impact across deleted edges via previous graph, Tarjan SCC on file/module/package projections; `impact`, `cycles` | FR-07, FR-08 | ✅ |
 | 19 | `feat(analysis): add static flow tracing and flow diff` | Forward/backward flow, shortest and top-K paths, budgets with truncation markers, dynamic-dispatch candidates, flow comparison across snapshots; `flow`, `flow-diff` | FR-12, AT-08, AT-09 | ⬜ |
 | 20 | `feat(storage): add FTS5 search synchronized with snapshot generations` | Search docs for files/paths/symbols, generation sync, stale detection and rebuild, paging; `search` | FR-09, AT-10 (search) | ⬜ |
 | 21 | `feat(engine): add AI context builder` | Target selection, relevance ranking, token estimation, budget with omission list, secret scanner, Markdown/JSON/Text/Mermaid output, preview; `context` | FR-14, **v0.4 gate** | ⬜ |

@@ -518,3 +518,56 @@ fn diff_and_history_against_head() {
         .assert()
         .code(2);
 }
+
+#[test]
+fn impact_and_cycles() {
+    let env = Env::new();
+    let src = tempfile::tempdir().unwrap();
+    let root = src.path();
+    std::fs::write(
+        root.join("a.py"),
+        "from b import fb\n\n\ndef fa():\n    return fb()\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("b.py"),
+        "from a import fa\n\n\ndef fb():\n    return 1\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("c.py"),
+        "from a import fa\n\n\ndef fc():\n    return fa()\n",
+    )
+    .unwrap();
+    let path = root.to_str().unwrap();
+    env.json(&["index", path]);
+
+    let report = env.json(&["impact", path, "--symbol", "fb"]);
+    let direct = report["data"]["direct"].as_array().unwrap();
+    assert!(direct.iter().any(|e| e["qualified_name"] == "fa"));
+    let indirect = report["data"]["indirect"].as_array().unwrap();
+    let fc = indirect
+        .iter()
+        .find(|e| e["qualified_name"] == "fc")
+        .unwrap();
+    assert_eq!(fc["depth"], 2);
+    assert_eq!(fc["evidence"][0]["kind"], "CALLS");
+
+    // A depth limit that cuts the result exits with 3.
+    env.cmd()
+        .args(["impact", path, "--symbol", "fb", "--depth", "1"])
+        .assert()
+        .code(3);
+    env.cmd().args(["impact", path]).assert().code(2);
+    env.cmd()
+        .args(["impact", path, "--file", "missing.py"])
+        .assert()
+        .code(2);
+
+    let cycles = env.json(&["cycles", path]);
+    let groups = cycles["data"]["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0]["nodes"], serde_json::json!(["a.py", "b.py"]));
+    let only_calls = env.json(&["cycles", path, "--kind", "calls"]);
+    assert_eq!(only_calls["data"]["groups"].as_array().unwrap().len(), 0);
+}

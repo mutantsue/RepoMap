@@ -149,11 +149,13 @@ See [data-model.md](data-model.md). In short:
 
 Graph algorithms run on bounded subgraphs, never on the full graph:
 
-- `GraphRead` exposes neighbours by direction and edge kind, paged.
+- `GraphRead` (in `core`) exposes one node, or the neighbours of one node by
+  direction and edge kind, at a time; `storage` implements it over a loaded
+  snapshot, and the algorithms in `analysis::algo` only see the trait.
 - Traversals (`flow`, `impact`) are BFS/DFS with a `Budget`
   (`max_depth`, `max_nodes`, `max_paths`, `deadline`) and return a `Truncation`
   marker when a limit is hit.
-- Cycles use Tarjan SCC (petgraph) on the file/module/package projection,
+- Cycles use an iterative Tarjan SCC on the file/module/package projection,
   which is small relative to the symbol graph; the projection is size-checked
   before loading.
 - Path search returns the shortest path or top-K candidate paths, each with
@@ -213,7 +215,7 @@ level of the involved languages, and the unresolved references it touched.
 | Parallelism | `rayon`, bounded `crossbeam-channel` | |
 | Storage | SQLite via `rusqlite` (bundled) | WAL, batched transactions |
 | Search | SQLite FTS5 first; `tantivy` only if benchmarks require it | |
-| Graph | `petgraph` on bounded subgraphs | |
+| Graph | In-crate bounded algorithms (BFS, iterative Tarjan SCC) over `GraphRead` | Small enough to own; avoids a dependency |
 | Files | `ignore`, `notify` | |
 | Git | `gix` without network features | Feature parity verified per need |
 | Hashing | `blake3` | Content and fingerprint hashes |

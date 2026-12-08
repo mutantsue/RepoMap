@@ -72,6 +72,7 @@ pub fn run(engine: &Engine, args: &GraphArgs, global: &GlobalArgs, out: &mut Out
         depth: args.depth.unwrap_or(config.graph.default_depth),
         max_nodes: args.max_nodes.unwrap_or(config.graph.max_visible_nodes),
         include_external: args.external,
+        kinds: Vec::new(),
     };
     let view = engine.graph(&args.path, &request)?;
     let truncated = view.truncated;
