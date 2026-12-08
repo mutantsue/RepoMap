@@ -1,0 +1,34 @@
+---
+source: crates/repomap-analysis/src/languages/ecmascript.rs
+expression: summary(&file)
+---
+decl interface Repo L5-L8 pub
+decl method Repo.find L6 pub
+decl field Repo.name L7 pub
+decl type_alias Id L10 pub
+decl enum Role L12 pub
+decl variant Role.Admin L12 pub
+decl variant Role.User L12 pub
+decl module Auth L14-L16 pub
+decl function Auth.token L15 pub
+decl class UserRepo L18-L27 pub
+decl field UserRepo.cache L19
+decl method UserRepo.constructor L20 pub
+decl method UserRepo.find L22-L24 pub
+decl method UserRepo.evict L26
+import Named ./model [User]
+import Named @app/core [Service]
+ref Inherit Base from Repo L5
+ref Inherit Disposable from Repo L5
+ref TypeUse UserId from Id L10
+ref TypeUse Token from Auth.token L15
+ref Call issue from Auth.token L15
+ref Inherit Service from UserRepo L18
+ref Implement Repo from UserRepo L18
+ref TypeUse User from UserRepo L18
+ref TypeUse User from UserRepo.cache L19
+ref Call Map from UserRepo.cache L19
+ref TypeUse Db from UserRepo.constructor L20
+ref TypeUse User from UserRepo.find L22
+ref Call query from UserRepo.find L23 recv=this.db
+ref Call sql from UserRepo.find L23

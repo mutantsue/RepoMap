@@ -43,3 +43,6 @@ explicitly.
   tolerance, declaration/body/interface fingerprints, and a Rust extractor
   (items, impls, use trees, mod declarations, calls, type uses, trait
   implementations).
+- Python, JavaScript, and TypeScript (including TSX) extractors: declarations,
+  ES module and CommonJS imports and re-exports, Python absolute and relative
+  imports, call sites, inheritance, and type references.

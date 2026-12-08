@@ -530,6 +530,7 @@ mod tests {
 
     use repomap_core::{Language, SourceText};
 
+    use crate::languages::tests::summary;
     use crate::model::{ImportKind, ParsedFile, ReferenceKind};
     use crate::parse::parse_file;
 
@@ -540,46 +541,6 @@ mod tests {
             &SourceText::from_bytes(src.as_bytes()),
         )
         .unwrap()
-    }
-
-    fn summary(file: &ParsedFile) -> String {
-        let mut out = String::new();
-        for d in &file.declarations {
-            out.push_str(&format!(
-                "decl {} {} {}{}\n",
-                d.kind,
-                d.qualified_name,
-                d.span,
-                if d.exported { " pub" } else { "" }
-            ));
-        }
-        for i in &file.imports {
-            let names: Vec<String> = i.names.iter().map(|n| n.local().to_owned()).collect();
-            out.push_str(&format!(
-                "import {:?} {} [{}]{}\n",
-                i.kind,
-                i.module,
-                names.join(", "),
-                if i.reexport { " reexport" } else { "" }
-            ));
-        }
-        for r in &file.references {
-            let from = r.enclosing.map_or("<file>".to_owned(), |e| {
-                file.declarations[e as usize].qualified_name.clone()
-            });
-            out.push_str(&format!(
-                "ref {:?} {} from {} {}{}\n",
-                r.kind,
-                r.path.join("::"),
-                from,
-                r.span,
-                r.receiver
-                    .as_ref()
-                    .map(|x| format!(" recv={x}"))
-                    .unwrap_or_default()
-            ));
-        }
-        out
     }
 
     const SAMPLE: &str = r#"

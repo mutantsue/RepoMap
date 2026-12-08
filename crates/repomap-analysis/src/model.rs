@@ -3,7 +3,7 @@
 //! An extractor turns one file's syntax tree into declarations, references,
 //! and imports. Nothing here is resolved yet: references carry names and
 //! paths as written, and resolution happens later with project-wide
-//! knowledge (see [`crate::resolve`]).
+//! knowledge by the module resolvers.
 
 use std::path::PathBuf;
 

@@ -1,0 +1,31 @@
+---
+source: crates/repomap-analysis/src/languages/python.rs
+expression: summary(&file)
+---
+decl constant MAX_RETRIES L8 pub
+decl variable _private L9
+decl class AuthService L11-L26 pub
+decl field AuthService.timeout L12 pub
+decl method AuthService.__init__ L14-L15 pub
+decl method AuthService.login L18-L21 pub
+decl method AuthService._check L23-L26
+decl function AuthService._check.inner L24-L25
+decl function main L28-L30 pub
+import Module os [os]
+import Module app.models [models]
+import Named . [helpers]
+import Named ..core.service [UserService, C]
+import Glob .utils []
+ref Inherit BaseService from AuthService L11
+ref Inherit mixins::Logging from AuthService L11
+ref TypeUse Store from AuthService.__init__ L14
+ref TypeUse User from AuthService.login L18
+ref Call find from AuthService.login L19 recv=UserService()
+ref Call UserService from AuthService.login L19
+ref Call helpers::audit from AuthService.login L20 recv=helpers
+ref Call _check from AuthService.login L21 recv=self
+ref Call validate from AuthService._check.inner L25
+ref Call inner from AuthService._check L26
+ref Call AuthService from main L29
+ref Call models::Store from main L29 recv=models
+ref Call service::login from main L30 recv=service

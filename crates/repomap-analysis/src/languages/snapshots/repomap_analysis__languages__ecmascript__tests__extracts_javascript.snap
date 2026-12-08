@@ -1,0 +1,32 @@
+---
+source: crates/repomap-analysis/src/languages/ecmascript.rs
+expression: summary(&file)
+---
+decl constant MAX L8 pub
+decl variable counter L9
+decl function render L11-L14 pub
+decl function helper L16
+decl class Widget L18-L26
+decl field Widget.#secret L19
+decl method Widget.handler L20 pub
+decl method Widget.update L22-L25 pub
+decl function legacy L28 pub
+import Default react [React]
+import Named react [useLocalState]
+import Module ./api.js [api]
+import Module ./polyfill []
+import Module fs [fs]
+import Named path [join, res]
+import Named  [default] reexport
+import Named  [format2] reexport
+import Glob ./types.js [] reexport
+ref Call useLocalState from render L12
+ref Call api::load from render L12 recv=api
+ref Call helper from render L13
+ref Call format from helper L16
+ref Inherit Base from Widget L18
+ref Call update from Widget.handler L20 recv=this
+ref Call fs::readFileSync from Widget.update L23 recv=fs
+ref Call join from Widget.update L23
+ref Call Model from Widget.update L24
+ref Call render from legacy L28

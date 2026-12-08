@@ -25,9 +25,9 @@ release.
 | Language | Priority | Extensions | Target | Status | Notes |
 |---|---|---|---|---|---|
 | Rust | P0 | `.rs` | L3 | in progress (L2) | `mod` tree, `use` paths, crate-relative paths; trait method calls are candidates. Macros are not expanded. |
-| Python | P0 | `.py`, `.pyi` | L3 | planned | Packages, relative imports, `__init__` re-exports; dynamic attributes are unresolved. |
-| JavaScript | P0 | `.js`, `.mjs`, `.cjs`, `.jsx` | L3 | planned | ESM and CommonJS `require` with literal specifiers; Node resolution. |
-| TypeScript | P0 | `.ts`, `.mts`, `.cts`, `.tsx` | L3 | planned | `tsconfig` `paths`/`baseUrl`; type-only imports recorded as `REFERENCES`. |
+| Python | P0 | `.py`, `.pyi` | L3 | in progress (L2) | Packages, relative imports, `__init__` re-exports; dynamic attributes are unresolved. |
+| JavaScript | P0 | `.js`, `.mjs`, `.cjs`, `.jsx` | L3 | in progress (L2) | ESM and CommonJS `require` with literal specifiers; Node resolution. |
+| TypeScript | P0 | `.ts`, `.mts`, `.cts`, `.tsx` | L3 | in progress (L2) | `tsconfig` `paths`/`baseUrl`; type-only imports recorded as `REFERENCES`. |
 | Go | P1 | `.go` | L3 | planned | Packages via `go.mod`. |
 | Java | P1 | `.java` | L2–L3 | planned | Packages and imports. |
 | C# | P1 | `.cs` | L2–L3 | planned | Namespaces and `using`. |
