@@ -268,6 +268,26 @@ impl GitRepo {
         Ok(out)
     }
 
+    /// The content of a project file at a commit, if the commit has it.
+    pub fn blob_at(&self, oid: &str, path: &Path) -> Result<Option<Vec<u8>>> {
+        let tree = self.tree(oid)?;
+        let mut full = PathBuf::new();
+        if !self.prefix.is_empty() {
+            full.extend(self.prefix.split('/'));
+        }
+        full.push(path);
+        let Some(entry) = tree
+            .lookup_entry_by_path(&full)
+            .map_err(|e| err("look up path", e))?
+        else {
+            return Ok(None);
+        };
+        if !entry.mode().is_blob() {
+            return Ok(None);
+        }
+        self.blob(entry.object_id()).map(Some)
+    }
+
     /// The content of a blob.
     pub fn blob(&self, id: gix::ObjectId) -> Result<Vec<u8>> {
         let mut blob = self.repo.find_blob(id).map_err(|e| err("read blob", e))?;

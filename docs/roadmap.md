@@ -60,7 +60,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ planned
 | 14 | `feat(history): add symbol lineage mapping` | Matching cascade (path/name, content hash, AST fingerprint, signature, parent, neighbours), relations SAME…AMBIGUOUS, confidence + candidates, copy vs move | FR-11, AT-03, AT-04 | ✅ |
 | 15 | `feat(history): integrate Git commits and worktree snapshots` | `gix` (no network features): HEAD, commit DAG, merge parents, staged/unstaged/untracked, Git rename hints as evidence, on-demand analysis of past commits from objects, non-Git local snapshots | AT-06, AT-07 | ✅ |
 | 16 | `feat(history): add snapshot reconstruction, pinning, and retention` | Checkpoint + delta replay along DAG, pin/unpin, retention by age/count/size, GC keeping all remaining snapshots reconstructible, crash recovery of interrupted runs | AT-10, AT-11, AT-16 | ✅ |
-| 17 | `feat(history): add file, symbol, and edge diff with history queries` | Diff between any two snapshots (per-parent for merges), changed lines → AST ranges, "source not available" handling, `diff`, `history`, `snapshot pin/unpin`; acceptance suite AT-01–07, 10–12, 16 | FR-13, **v0.3 gate** | ⬜ |
+| 17 | `feat(history): add file, symbol, and edge diff with history queries` | Diff between any two snapshots (per-parent for merges), changed lines → AST ranges, "source not available" handling, `diff`, `history`, `snapshot pin/unpin`; acceptance suite AT-01–07, 10–12, 16 | FR-13, **v0.3 gate** | ✅ |
 
 ### v0.4 — Intelligence
 

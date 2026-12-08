@@ -86,6 +86,38 @@ pub enum Command {
     /// Inspect snapshots.
     #[command(subcommand)]
     Snapshot(SnapshotCommand),
+    /// Show file, symbol, and relationship changes between two revisions.
+    Diff(DiffArgs),
+    /// Show how a symbol changed across snapshots: names, files, lineage.
+    History(HistoryArgs),
+}
+
+/// Arguments of `diff`.
+#[derive(Debug, Args)]
+pub struct DiffArgs {
+    /// Project root directory.
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+    /// Base revision (default: `HEAD` with Git, else the target's parent).
+    #[arg(long, value_name = "REV")]
+    pub from: Option<String>,
+    /// Target revision (default: `WORKTREE`).
+    #[arg(long, value_name = "REV")]
+    pub to: Option<String>,
+    /// Compare the target with each of its parents (for merges).
+    #[arg(long, conflicts_with = "from")]
+    pub parents: bool,
+}
+
+/// Arguments of `history`.
+#[derive(Debug, Args)]
+pub struct HistoryArgs {
+    /// Project root directory.
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+    /// Symbol name, qualified name, or `id:<entity_id>`.
+    #[arg(long)]
+    pub symbol: String,
 }
 
 /// Graph aggregation level.

@@ -19,8 +19,8 @@ implemented are listed in the [roadmap](roadmap.md).
 | `repomap snapshot pin\|unpin <path> <id>` | Protect a snapshot from retention. | v0.3 (available) |
 | `repomap snapshot gc <path> [--dry-run]` | Apply the retention policy now. | v0.3 (available) |
 | `repomap update <path>` | Incremental analysis of changes since the last snapshot. | v0.3 (available) |
-| `repomap diff <path> --from <rev> --to <rev>` | File, symbol, and edge diff between snapshots. | v0.3 |
-| `repomap history <path> --symbol <name\|id>` | Lineage, past names/locations, and commits for a symbol. | v0.3 |
+| `repomap diff <path> --from <rev> --to <rev>` | File, symbol, and edge diff between snapshots. | v0.3 (available) |
+| `repomap history <path> --symbol <name\|id>` | Lineage, past names/locations, and commits for a symbol. | v0.3 (available) |
 | `repomap impact <path> --file <path> \| --symbol <name>` | Direct and indirect impact with evidence paths and related tests. | v0.4 |
 | `repomap cycles <path> [--level ...]` | Dependency cycles (SCC groups). | v0.4 |
 | `repomap flow <path> --symbol <s> --direction callees\|callers [--depth N]` | Static flow from or to a symbol. | v0.4 |
@@ -115,6 +115,36 @@ are kept. Removing a snapshot re-links its children to its parents (or
 gives them a checkpoint), so every remaining snapshot stays reconstructible.
 `--dry-run` performs the same work in a transaction that is rolled back and
 reports exactly what would happen. After removals the database is compacted.
+
+### `diff`
+
+`repomap diff <path> [--from <rev>] [--to <rev>] [--parents]` compares two
+snapshots. `--to` defaults to `WORKTREE` (which runs an incremental update
+first); `--from` defaults to `HEAD` in a Git repository, otherwise to the
+target's first parent. With `--parents`, the target is compared with each of
+its parents, one diff per parent (useful for merge commits).
+
+The report lists:
+
+- files added, removed, modified, renamed, or moved, with changed line
+  ranges when both versions of the source are available (from Git objects or
+  from disk when the content hash still matches); otherwise the file is
+  marked `source not available` and only structural changes are reported,
+- symbols with `signature_changed` / `body_changed` flags, previous names and
+  locations for renames and moves, and the changed lines inside each symbol,
+- relationships (imports, calls, inheritance, ...) that appeared or
+  disappeared, identified by kind, source, and target.
+
+Identity follows lineage: a renamed or moved symbol is reported once as
+`renamed`/`moved`, not as a removal plus an addition.
+
+### `history`
+
+`repomap history <path> --symbol <name|id:N>` follows a symbol through the
+snapshot DAG along first parents. It reports every name and path the symbol
+has had, one entry per snapshot where it was added, changed, renamed, moved,
+or removed (with the commit and summary when the snapshot came from Git), and
+related lineage events such as splits and merges.
 
 ### Revisions
 

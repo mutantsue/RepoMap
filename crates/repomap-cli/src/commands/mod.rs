@@ -2,6 +2,7 @@
 //! engine results into reports.
 
 pub mod cache;
+pub mod diff;
 pub mod doctor;
 pub mod graph;
 pub mod index;

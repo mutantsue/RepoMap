@@ -56,8 +56,8 @@ code modification, being an IDE, or presenting static analysis as runtime tracin
 | Snapshot DAG: Git commits (incl. merges), worktree state, local snapshots, past commits on demand | `index [--rev]`, `snapshot list` | History | available (CLI) |
 | Retention: pinning, age/count/size limits, reconstructible garbage collection | `snapshot pin\|unpin\|gc` | History | available (CLI) |
 | Incremental re-analysis (parse cache, dependency-driven re-resolution) | `update` | background | available (CLI) |
-| Symbol lineage (renames, moves, splits, merges, Git rename evidence) | `index` | History | available (CLI); `history` query in v0.3 |
-| File / symbol / edge diff | `diff` | Changes | planned (v0.3) |
+| Symbol lineage (renames, moves, splits, merges, Git rename evidence) | `index` | History | available (CLI) |
+| File / symbol / edge diff, symbol history | `diff`, `history` | Changes | available (CLI) |
 | Impact analysis with evidence paths | `impact` | Impact | planned (v0.4) |
 | Cycle detection (SCC) | `cycles` | Dependencies | planned (v0.4) |
 | Static flow tracing and flow diff | `flow`, `flow-diff` | Flow | planned (v0.4) |

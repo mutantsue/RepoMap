@@ -465,3 +465,56 @@ fn retention_pinning_and_gc() {
         .assert()
         .code(2);
 }
+
+#[test]
+fn diff_and_history_against_head() {
+    let env = Env::new();
+    let src = tempfile::tempdir().unwrap();
+    let root = src.path();
+    std::fs::write(root.join("util.py"), "def helper(x):\n    return x\n").unwrap();
+    std::fs::write(
+        root.join("main.py"),
+        "from util import helper\n\n\ndef run():\n    return helper(1)\n",
+    )
+    .unwrap();
+    git(root, &["init", "-q"]);
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "one"]);
+    let path = root.to_str().unwrap();
+    env.json(&["index", path]);
+
+    std::fs::write(
+        root.join("util.py"),
+        "def helper(x, y=0):\n    return x + y\n",
+    )
+    .unwrap();
+    let report = env.json(&["diff", path, "--to", "WORKTREE"]);
+    let entry = &report["data"]["diffs"][0];
+    assert_eq!(entry["from"]["revision"], "HEAD");
+    assert_eq!(entry["to"]["kind"], "worktree");
+    let symbols = entry["symbols"].as_array().unwrap();
+    let helper = symbols
+        .iter()
+        .find(|s| s["qualified_name"] == "helper")
+        .unwrap();
+    assert_eq!(helper["change"], "modified");
+    assert_eq!(helper["signature_changed"], true);
+
+    let text = env
+        .cmd()
+        .args(["diff", path, "--from", "HEAD", "--to", "WORKTREE"])
+        .output()
+        .unwrap();
+    assert!(text.status.success());
+    let text = String::from_utf8(text.stdout).unwrap();
+    assert!(text.contains("helper"), "{text}");
+
+    let history = env.json(&["history", path, "--symbol", "helper"]);
+    assert_eq!(history["data"]["qualified_name"], "helper");
+    assert!(history["data"]["entries"].as_array().unwrap().len() >= 2);
+
+    env.cmd()
+        .args(["history", path, "--symbol", "missing"])
+        .assert()
+        .code(2);
+}

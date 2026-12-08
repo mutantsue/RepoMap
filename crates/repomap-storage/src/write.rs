@@ -386,12 +386,14 @@ fn write_staged(
         known_edges.extend(parent_edges(tx, members)?);
     }
 
-    // Entities: assign ids first so parents can be referenced by id.
+    // Entities: assign ids first so parents can be referenced by id. An
+    // entity keeps the id of its parent version (or the version it was
+    // renamed from); a key that reappears after a gap gets the id it had
+    // before, unless another entity of this snapshot already took it.
     let mut entity_ids: HashMap<&str, i64> = HashMap::with_capacity(content.entities.len());
     {
-        let mut insert = tx.prepare_cached(
-            "INSERT INTO entities (kind, language, first_snapshot_id) VALUES (?1, ?2, ?3)",
-        )?;
+        let mut used: HashSet<i64> = HashSet::new();
+        let mut pending: Vec<&EntityRecord> = Vec::new();
         for (i, entity) in content.entities.iter().enumerate() {
             check(cancel, i)?;
             let inherited = known_entities.get(&entity.key).or_else(|| {
@@ -400,15 +402,34 @@ fn write_staged(
                     .get(&entity.key)
                     .and_then(|old| known_entities.get(old))
             });
-            let id = match inherited {
-                Some(parent) => parent.entity_id,
-                None => {
+            match inherited {
+                Some(parent) if used.insert(parent.entity_id) => {
+                    entity_ids.insert(entity.key.as_str(), parent.entity_id);
+                }
+                _ => pending.push(entity),
+            }
+        }
+        let mut previous = tx.prepare_cached(
+            "SELECT entity_id FROM entity_versions WHERE key = ?1 ORDER BY id DESC LIMIT 1",
+        )?;
+        let mut insert = tx.prepare_cached(
+            "INSERT INTO entities (kind, language, first_snapshot_id) VALUES (?1, ?2, ?3)",
+        )?;
+        for entity in pending {
+            let earlier: Option<i64> = previous
+                .query_row([entity.key.as_str()], |r| r.get(0))
+                .optional()?;
+            let id = match earlier {
+                Some(id) if used.insert(id) => id,
+                _ => {
                     insert.execute(params![
                         entity.kind.as_str(),
                         entity.language.map(|l| l.as_str()),
                         snapshot_id
                     ])?;
-                    tx.last_insert_rowid()
+                    let id = tx.last_insert_rowid();
+                    used.insert(id);
+                    id
                 }
             };
             entity_ids.insert(entity.key.as_str(), id);

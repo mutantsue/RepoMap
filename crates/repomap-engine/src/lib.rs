@@ -6,6 +6,7 @@
 //! cancellation, the query API, the AI context builder, exporters, and file
 //! watching. See ADR-0002 for why this crate exists.
 
+pub mod changes;
 pub mod doctor;
 pub mod error;
 pub mod graph;
@@ -21,6 +22,7 @@ use repomap_storage::ProjectStore;
 use rusqlite::Connection;
 use serde::Serialize;
 
+pub use changes::{DiffReport, DiffRequest, HistoryReport, SnapshotRef};
 pub use error::{Error, ErrorKind, Result};
 pub use graph::{GraphLevel, GraphRequest, GraphView};
 pub use index::{IncrementalStats, IndexMode, IndexReport, Progress};
@@ -175,6 +177,22 @@ impl Engine {
             cancel,
             progress,
         )
+    }
+
+    /// Compares two revisions, analyzing either one first if needed.
+    pub fn diff(
+        &self,
+        root: &Path,
+        config: &Config,
+        request: &DiffRequest,
+        cancel: &CancellationToken,
+    ) -> Result<DiffReport> {
+        changes::diff(&self.dirs, root, config, request, cancel)
+    }
+
+    /// The history of a symbol: its states, names, files, and lineage.
+    pub fn history(&self, root: &Path, symbol: &str) -> Result<HistoryReport> {
+        changes::history(&self.dirs, root, symbol)
     }
 
     /// Pins (protects from retention) or unpins a snapshot.

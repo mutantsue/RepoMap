@@ -273,8 +273,11 @@ queries do not replay deltas.
   `failed`. Markers left by a crash are removed, with orphaned versions, when
   the next writer starts.
 - An entity keeps its `entity_id` while its identity key stays the same, and
-  across renames and moves that lineage maps with high or exact confidence. A version is reused when
-  its digest matches the parent's version, so deltas contain only changes.
+  across renames and moves that lineage maps with high or exact confidence.
+  A key that disappears and later comes back gets its earlier `entity_id`
+  again, so a symbol that is deleted and restored keeps one history. A
+  version is reused when its digest matches the parent's version, so deltas
+  contain only changes.
 - Readers open read transactions and pin their snapshot id for the duration of
   a query.
 

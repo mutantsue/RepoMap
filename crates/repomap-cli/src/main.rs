@@ -86,6 +86,8 @@ fn run(cli: &Cli, cancel: &CancellationToken) -> Result<u8> {
         Command::Snapshot(SnapshotCommand::Unpin(args)) => {
             commands::snapshot::pin(&engine, args, false, &mut out)
         }
+        Command::Diff(args) => commands::diff::run(&engine, args, &cli.global, cancel, &mut out),
+        Command::History(args) => commands::diff::history(&engine, args, &mut out),
         Command::Snapshot(SnapshotCommand::Gc(args)) => {
             commands::snapshot::gc(&engine, args, &cli.global, cancel, &mut out)
         }

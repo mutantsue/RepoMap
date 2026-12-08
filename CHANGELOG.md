@@ -79,3 +79,8 @@ explicitly.
   run]` with age, count, and size limits; retention after every run; removed
   snapshots re-link their children so every remaining snapshot stays
   reconstructible; recovery from interrupted runs is covered by tests.
+- `repomap diff` (file, symbol, and relationship changes between any two
+  revisions, with changed line ranges attributed to symbols, and one diff per
+  parent with `--parents`) and `repomap history` (names, locations, and change
+  events of a symbol along first parents). Past revisions are analyzed from
+  Git objects on demand.

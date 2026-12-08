@@ -70,6 +70,16 @@ fn head_files_and_prefix() {
     assert_eq!(files, [to_path("src/a.py"), to_path("src/b.py")]);
     let (_, id) = repo.files(&head.oid).unwrap()[0];
     assert_eq!(repo.blob(id).unwrap(), b"def a():\n    return 1\n");
+    assert_eq!(
+        repo.blob_at(&head.oid, &to_path("src/b.py"))
+            .unwrap()
+            .unwrap(),
+        b"def b():\n    return 2\n"
+    );
+    assert_eq!(
+        repo.blob_at(&head.oid, &to_path("src/none.py")).unwrap(),
+        None
+    );
 }
 
 #[test]
