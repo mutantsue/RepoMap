@@ -58,7 +58,12 @@ fn run(cli: &Cli, cancel: &CancellationToken) -> Result<u8> {
         Command::Cache(CacheCommand::Clear(args)) => {
             commands::cache::clear(&engine, args, &mut out)
         }
-        Command::Index(args) => commands::index::run(&engine, args, &cli.global, cancel, &mut out),
+        Command::Index(args) => {
+            commands::index::run(&engine, args, &cli.global, cancel, &mut out, false)
+        }
+        Command::Update(args) => {
+            commands::index::run(&engine, args, &cli.global, cancel, &mut out, true)
+        }
         Command::Graph(args) => commands::graph::run(&engine, args, &cli.global, &mut out),
         Command::Snapshot(SnapshotCommand::List(args)) => {
             commands::snapshot::list(&engine, args, &mut out)

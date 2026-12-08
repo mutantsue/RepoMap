@@ -38,6 +38,16 @@ impl Report for IndexReport {
             "References: {} resolved, {} candidates, {} unresolved, {} external",
             r.resolved, r.candidates, r.unresolved, r.external
         )?;
+        if let Some(inc) = &self.incremental {
+            writeln!(
+                out,
+                "Changes:    {} added, {} modified, {} deleted; {} parsed, {} from cache, {} re-resolved",
+                inc.added, inc.modified, inc.deleted, inc.reparsed, inc.cached, inc.reresolved
+            )?;
+            if let Some(reason) = &inc.escalation {
+                writeln!(out, "Note:       re-resolved every file ({reason})")?;
+            }
+        }
         if !self.languages.is_empty() {
             let langs: Vec<String> = self
                 .languages
@@ -57,6 +67,7 @@ pub fn run(
     global: &GlobalArgs,
     cancel: &CancellationToken,
     out: &mut Output,
+    incremental: bool,
 ) -> Result<u8> {
     let config = super::load_config(engine, Some(&args.path), global)?;
     let show_progress = !global.quiet && io::stderr().is_terminal();
@@ -78,11 +89,20 @@ pub fn run(
             *last = line;
         }
     };
-    let result = engine.index(&args.path, &config, cancel, &progress);
+    let result = if incremental {
+        engine.update(&args.path, &config, cancel, &progress)
+    } else {
+        engine.index(&args.path, &config, cancel, &progress)
+    };
     if show_progress {
         eprint!("\r\x1b[2K");
     }
     let report = result?;
-    out.emit("index", &report, false, &[])?;
+    out.emit(
+        if incremental { "update" } else { "index" },
+        &report,
+        false,
+        &[],
+    )?;
     Ok(crate::exit::OK)
 }

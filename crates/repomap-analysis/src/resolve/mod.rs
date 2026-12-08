@@ -177,7 +177,18 @@ impl ResolvedGraph {
 
 /// Resolves imports and references across all parsed files.
 pub fn resolve(files: &[ParsedFile], layout: &Layout) -> ResolvedGraph {
-    Resolver::new(files, layout).run()
+    Resolver::new(files, layout).run(None)
+}
+
+/// Resolves like [`resolve`] but only emits edges and dependencies whose
+/// source lies in one of the `include` files. Symbol tables are still built
+/// from every file, so the emitted edges equal those of a full resolution.
+pub fn resolve_subset(
+    files: &[ParsedFile],
+    layout: &Layout,
+    include: &HashSet<PathBuf>,
+) -> ResolvedGraph {
+    Resolver::new(files, layout).run(Some(include))
 }
 
 /// A module as seen from an import or a qualified path.
@@ -520,12 +531,18 @@ impl<'a> Resolver<'a> {
         r
     }
 
-    fn run(mut self) -> ResolvedGraph {
+    fn run(mut self, include: Option<&HashSet<PathBuf>>) -> ResolvedGraph {
+        let included = |file: &ParsedFile| include.is_none_or(|set| set.contains(&file.path));
         for fi in 0..self.files.len() {
-            self.containment(fi);
+            if included(&self.files[fi]) {
+                self.containment(fi);
+            }
             self.bind_imports(fi);
         }
         for fi in 0..self.files.len() {
+            if !included(&self.files[fi]) {
+                continue;
+            }
             for reference in &self.files[fi].references {
                 self.resolve_reference(fi, reference);
             }
@@ -546,9 +563,14 @@ impl<'a> Resolver<'a> {
             }
         }
         let mut edges = self.edges;
+        let mut deps = self.deps;
+        if let Some(set) = include {
+            edges.retain(|e| set.contains(e.source.path()));
+            deps.retain(|d| set.contains(d.consumer.path()));
+        }
         edges.sort_by(|a, b| (a.kind, &a.source, &a.target).cmp(&(b.kind, &b.source, &b.target)));
         edges.dedup_by(|a, b| a.kind == b.kind && a.source == b.source && a.target == b.target);
-        let mut dependencies = self.deps;
+        let mut dependencies = deps;
         dependencies.sort();
         dependencies.dedup();
         ResolvedGraph {

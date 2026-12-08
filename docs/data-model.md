@@ -176,6 +176,17 @@ file_states(snapshot_id, path_id, size INTEGER, mtime_ns INTEGER NULL,
 Metadata and content hash of every file in a snapshot, used by change
 detection (size and mtime narrow candidates, the hash confirms).
 
+### Parse cache
+
+```sql
+parse_cache(content_hash BLOB, language TEXT, extractor_version INTEGER,
+            data BLOB,                               -- serialized extraction, no source text
+            PRIMARY KEY (content_hash, language, extractor_version)) WITHOUT ROWID
+```
+
+Lets incremental runs skip parsing unchanged files. Entries whose content no
+snapshot's `file_states` references are pruned during cleanup.
+
 ### Search
 
 ```sql

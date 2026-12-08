@@ -22,7 +22,7 @@ use serde::Serialize;
 
 pub use error::{Error, ErrorKind, Result};
 pub use graph::{GraphLevel, GraphRequest, GraphView};
-pub use index::{IndexReport, Progress};
+pub use index::{IncrementalStats, IndexMode, IndexReport, Progress};
 
 /// One snapshot in a listing.
 #[derive(Debug, Clone, Serialize)]
@@ -129,7 +129,27 @@ impl Engine {
         cancel: &CancellationToken,
         progress: &(dyn Fn(Progress) + Sync),
     ) -> Result<IndexReport> {
-        index::run(&self.dirs, root, config, cancel, progress)
+        index::run(&self.dirs, root, config, IndexMode::Full, cancel, progress)
+    }
+
+    /// Re-analyzes what changed since the current snapshot and publishes a
+    /// new one. Falls back to re-resolving everything when changes can
+    /// affect module resolution globally; never re-parses unchanged files.
+    pub fn update(
+        &self,
+        root: &Path,
+        config: &Config,
+        cancel: &CancellationToken,
+        progress: &(dyn Fn(Progress) + Sync),
+    ) -> Result<IndexReport> {
+        index::run(
+            &self.dirs,
+            root,
+            config,
+            IndexMode::Incremental,
+            cancel,
+            progress,
+        )
     }
 
     /// Opens a read connection to an indexed project.

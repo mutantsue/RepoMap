@@ -17,7 +17,7 @@ implemented are listed in the [roadmap](roadmap.md).
 | `repomap graph <path> [--depth N] [--level file\|module\|package]` | Print a bounded dependency graph. | v0.2 |
 | `repomap snapshot list <path>` | List snapshots (DAG, kind, status, pinned). | v0.2 |
 | `repomap snapshot pin\|unpin <path> <id>` | Protect a snapshot from retention. | v0.3 |
-| `repomap update <path>` | Incremental analysis of changes since the last snapshot. | v0.3 |
+| `repomap update <path>` | Incremental analysis of changes since the last snapshot. | v0.3 (available) |
 | `repomap diff <path> --from <rev> --to <rev>` | File, symbol, and edge diff between snapshots. | v0.3 |
 | `repomap history <path> --symbol <name\|id>` | Lineage, past names/locations, and commits for a symbol. | v0.3 |
 | `repomap impact <path> --file <path> \| --symbol <name>` | Direct and indirect impact with evidence paths and related tests. | v0.4 |
@@ -40,6 +40,21 @@ project adds nothing. The report lists files, entity and edge changes
 (`+added -removed =unchanged`), and resolution totals. Progress goes to stderr
 only when it is a terminal. Ctrl+C (or `--timeout`) discards the run; the
 previous snapshot stays current.
+
+### `update`
+
+Publishes a new snapshot from what changed since the current one. Files whose
+size and modification time match the previous snapshot (and were not
+modified within two seconds of it) reuse their cached extraction; other files
+are re-read and only re-parsed when their content hash differs. A changed
+file whose surface (declaration names, kinds, export flags, imports) is
+unchanged is re-resolved alone; otherwise every file whose recorded
+resolution dependencies mention it, or a name it added or removed, is
+re-resolved too. Edges of all other files carry over. Added or deleted files,
+configuration, manifest, or lockfile changes, and new analysis rules
+re-resolve every file without re-parsing unchanged ones. The result always
+equals a full `index`. Without a previous snapshot, `update` behaves like
+`index`.
 
 ### `graph`
 

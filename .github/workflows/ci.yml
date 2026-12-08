@@ -130,7 +130,7 @@ jobs:
           ./target/debug/repomap doctor
           ./target/debug/repomap scan tests/fixtures/basic --format json --list
           ./target/debug/repomap index tests/fixtures/basic
-          ./target/debug/repomap index tests/fixtures/basic --format json
+          ./target/debug/repomap update tests/fixtures/basic --format json
           ./target/debug/repomap graph tests/fixtures/basic --level module
           ./target/debug/repomap snapshot list tests/fixtures/basic
 

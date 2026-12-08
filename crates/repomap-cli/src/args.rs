@@ -79,6 +79,8 @@ pub enum Command {
     Cache(CacheCommand),
     /// Run a full analysis and publish a snapshot.
     Index(PathArg),
+    /// Re-analyze changes since the last snapshot and publish a new one.
+    Update(PathArg),
     /// Print a bounded dependency graph of the current snapshot.
     Graph(GraphArgs),
     /// Inspect snapshots.

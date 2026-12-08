@@ -93,6 +93,7 @@ impl Writer {
         let removed = tx.execute("DELETE FROM snapshots WHERE status <> 'complete'", [])?;
         if removed > 0 {
             delete_orphans(&tx)?;
+            crate::cache::prune_parsed(&tx)?;
         }
         tx.commit()?;
         Ok(removed)

@@ -8,13 +8,13 @@
 use std::path::PathBuf;
 
 use repomap_core::{AnalysisLevel, ContentHash, Language, Span, SymbolKind};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Index of a declaration within its file's [`ParsedFile::declarations`].
 pub type DeclIndex = u32;
 
 /// A declared symbol.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Declaration {
     /// Simple name as written.
     pub name: String,
@@ -35,7 +35,7 @@ pub struct Declaration {
 }
 
 /// What a reference does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReferenceKind {
     /// A call site.
@@ -49,7 +49,7 @@ pub enum ReferenceKind {
 }
 
 /// A use of a name that may refer to a declaration elsewhere.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reference {
     /// What the reference does.
     pub kind: ReferenceKind,
@@ -72,7 +72,7 @@ impl Reference {
 }
 
 /// How an import binds names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ImportKind {
     /// Binds specific names (`use a::b`, `from m import x`, `import { x }`).
@@ -88,7 +88,7 @@ pub enum ImportKind {
 }
 
 /// One imported name.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImportedName {
     /// Name in the source module.
     pub name: String,
@@ -104,7 +104,7 @@ impl ImportedName {
 }
 
 /// An import, `use`, `require`, or re-export.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Import {
     /// Module specifier as written (`crate::auth`, `./util`, `app.service`).
     pub module: String,
@@ -119,16 +119,26 @@ pub struct Import {
 }
 
 /// A syntax error found while parsing; analysis continues around it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SyntaxError {
     /// Location of the erroneous or missing node.
     pub span: Span,
-    /// `error` or `missing`.
-    pub kind: &'static str,
+    /// Whether the parser found unexpected input or a missing token.
+    pub kind: SyntaxErrorKind,
+}
+
+/// Kind of syntax error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SyntaxErrorKind {
+    /// Input the grammar could not parse.
+    Error,
+    /// A token the grammar expected but did not find.
+    Missing,
 }
 
 /// Everything extracted from one file.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ParsedFile {
     /// Path relative to the project root.
     pub path: PathBuf,

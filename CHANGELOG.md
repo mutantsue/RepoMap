@@ -62,3 +62,8 @@ explicitly.
   publish) with progress and cancellation; `repomap graph` with file, module,
   and package aggregation, focus, depth, node limit, and external packages;
   `repomap snapshot list`.
+- `repomap update`: incremental analysis with metadata-then-hash change
+  detection, a content-keyed parse cache, dependency-driven re-resolution
+  sets, carry-over of unaffected edges, and escalation on manifest,
+  configuration, or rule changes; verified equal to full analysis by a seeded
+  edit-sequence test.

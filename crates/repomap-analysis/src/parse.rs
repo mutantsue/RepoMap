@@ -10,7 +10,7 @@ use repomap_core::{AnalysisLevel, ContentHash, Language, Span};
 use tree_sitter::{Node, Parser, Tree};
 
 use crate::languages;
-use crate::model::{Extraction, ParsedFile, SyntaxError};
+use crate::model::{Extraction, ParsedFile, SyntaxError, SyntaxErrorKind};
 
 /// Maximum syntax errors recorded per file.
 const MAX_ERRORS: usize = 20;
@@ -172,14 +172,14 @@ fn collect_errors(root: Node<'_>) -> Vec<SyntaxError> {
         if node.is_error() {
             errors.push(SyntaxError {
                 span: span(node),
-                kind: "error",
+                kind: SyntaxErrorKind::Error,
             });
             continue;
         }
         if node.is_missing() {
             errors.push(SyntaxError {
                 span: span(node),
-                kind: "missing",
+                kind: SyntaxErrorKind::Missing,
             });
             continue;
         }

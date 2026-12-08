@@ -94,6 +94,8 @@ pub struct IndexReport {
     pub root: PathBuf,
     /// Project id.
     pub project_id: String,
+    /// How the snapshot was computed.
+    pub mode: IndexMode,
     /// Published snapshot id.
     pub snapshot: i64,
     /// Parent snapshot, if any.
@@ -112,8 +114,39 @@ pub struct IndexReport {
     pub edges: Changes,
     /// Resolution totals.
     pub resolution: ResolutionCounts,
+    /// Reuse details for `update` runs.
+    pub incremental: Option<IncrementalStats>,
     /// Elapsed wall-clock time in milliseconds.
     pub elapsed_ms: u64,
+}
+
+/// How a run treats the previous snapshot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IndexMode {
+    /// Re-read, re-parse, and re-resolve every file.
+    Full,
+    /// Reuse unchanged files and re-resolve only affected references.
+    Incremental,
+}
+
+/// What an incremental run reused and redid.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct IncrementalStats {
+    /// Files added since the parent snapshot.
+    pub added: usize,
+    /// Files whose content changed.
+    pub modified: usize,
+    /// Files deleted.
+    pub deleted: usize,
+    /// Files parsed in this run.
+    pub reparsed: usize,
+    /// Files whose extraction came from the parse cache.
+    pub cached: usize,
+    /// Files whose references were re-resolved.
+    pub reresolved: usize,
+    /// Why every file was re-resolved, if it was.
+    pub escalation: Option<String>,
 }
 
 /// One scanned file after reading and (optionally) parsing.
@@ -122,7 +155,28 @@ struct FileResult {
     hash: Option<ContentHash>,
     lines: u32,
     parsed: Option<ParsedFile>,
+    /// Parsed in this run (and therefore worth caching).
+    fresh: bool,
     diagnostics: Vec<Diagnostic>,
+}
+
+impl FileResult {
+    fn lines(&self) -> u32 {
+        self.parsed.as_ref().map_or(self.lines, |p| p.line_count)
+    }
+}
+
+fn syntax_diagnostic(parsed: &ParsedFile) -> Option<Diagnostic> {
+    (!parsed.errors.is_empty()).then(|| {
+        Diagnostic::warning(
+            "syntax-error",
+            format!(
+                "{} syntax error(s); analysis continues around them",
+                parsed.errors.len()
+            ),
+        )
+        .with_path(parsed.path.clone())
+    })
 }
 
 fn read_and_parse(entry: FileEntry) -> FileResult {
@@ -138,6 +192,7 @@ fn read_and_parse(entry: FileEntry) -> FileResult {
                 hash: None,
                 lines: 0,
                 parsed: None,
+                fresh: false,
                 diagnostics,
             };
         }
@@ -151,34 +206,75 @@ fn read_and_parse(entry: FileEntry) -> FileResult {
     let parsed = entry
         .language
         .and_then(|language| parse_file(&entry.path, language, &source));
-    if let Some(file) = &parsed
-        && !file.errors.is_empty()
-    {
-        diagnostics.push(
-            Diagnostic::warning(
-                "syntax-error",
-                format!(
-                    "{} syntax error(s); analysis continues around them",
-                    file.errors.len()
-                ),
-            )
-            .with_path(entry.path.clone()),
-        );
-    }
+    diagnostics.extend(parsed.as_ref().and_then(syntax_diagnostic));
     FileResult {
         hash: Some(source.hash),
         lines: u32::try_from(source.line_count()).unwrap_or(u32::MAX),
+        fresh: parsed.is_some(),
         entry,
         parsed,
         diagnostics,
     }
 }
 
-/// Runs a full index of `root` and publishes a snapshot.
+/// Files whose content shapes module resolution for everyone.
+fn is_manifest(path: &Path) -> bool {
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    matches!(
+        name,
+        "Cargo.toml"
+            | "Cargo.lock"
+            | "tsconfig.json"
+            | "jsconfig.json"
+            | "package.json"
+            | "package-lock.json"
+            | "pnpm-lock.yaml"
+            | "yarn.lock"
+            | "pyproject.toml"
+            | "setup.py"
+            | "setup.cfg"
+            | "repomap.toml"
+    )
+}
+
+/// The parts of a file other files can depend on: declaration names and
+/// kinds, export flags, and imports.
+fn surface(parsed: &ParsedFile) -> ContentHash {
+    let mut hasher = Hasher::new();
+    for decl in &parsed.declarations {
+        hasher
+            .part(decl.qualified_name.as_bytes())
+            .part(decl.kind.as_str().as_bytes())
+            .part(&[u8::from(decl.exported)]);
+    }
+    hasher.part(parsed.interface_fingerprint.as_bytes());
+    hasher.finish()
+}
+
+fn decl_names(parsed: &ParsedFile) -> HashSet<String> {
+    parsed.declarations.iter().map(|d| d.name.clone()).collect()
+}
+
+fn load_cached(
+    conn: &rusqlite::Connection,
+    path: &Path,
+    language: Language,
+    hash: &ContentHash,
+) -> Option<ParsedFile> {
+    let version = extractor(language)?.version();
+    let data = repomap_storage::cache::get_parsed(conn, hash, language, version).ok()??;
+    let mut parsed: ParsedFile = serde_json::from_slice(&data).ok()?;
+    parsed.path = path.to_path_buf();
+    Some(parsed)
+}
+
+/// Runs an index of `root` and publishes a snapshot.
+#[allow(clippy::too_many_lines)]
 pub fn run(
     dirs: &AppDirs,
     root: &Path,
     config: &Config,
+    mode: IndexMode,
     cancel: &CancellationToken,
     progress: &(dyn Fn(Progress) + Sync),
 ) -> Result<IndexReport> {
@@ -194,6 +290,33 @@ pub fn run(
     let store = ProjectStore::new(dirs, project.id);
     let mut writer = store.open_writer()?;
     writer.cleanup_incomplete()?;
+    let parent = current_snapshot(&writer.conn)?;
+
+    // Previous state for incremental runs.
+    let mut stats = IncrementalStats::default();
+    let previous = match (mode, parent) {
+        (IndexMode::Incremental, Some(parent)) => {
+            let created_at: i64 = writer
+                .conn
+                .query_row(
+                    "SELECT created_at FROM snapshots WHERE id = ?1",
+                    [parent.get()],
+                    |r| r.get(0),
+                )
+                .map_err(repomap_storage::Error::from)?;
+            Some((
+                parent,
+                created_at,
+                repomap_storage::cache::file_states(&writer.conn, parent)?,
+                repomap_storage::cache::snapshot_inputs(&writer.conn, parent)?,
+            ))
+        }
+        (IndexMode::Incremental, None) => {
+            stats.escalation = Some("no previous snapshot".to_owned());
+            None
+        }
+        (IndexMode::Full, _) => None,
+    };
 
     // Scan.
     progress(Progress::Scanning);
@@ -205,21 +328,53 @@ pub fn run(
     }
     let mut diagnostics: Vec<Diagnostic> = scan.skipped.iter().map(|s| s.to_diagnostic()).collect();
 
-    // Parse on a bounded pool, collecting through a bounded channel.
-    let total = scan.files.len();
+    // Files whose metadata matches the parent reuse cached extractions.
+    // Files modified close to the parent's creation are re-read, because
+    // coarse timestamps cannot rule out a change in the same tick.
+    let mut results: Vec<FileResult> = Vec::with_capacity(scan.files.len());
+    let mut to_read: Vec<FileEntry> = Vec::new();
+    for entry in &scan.files {
+        let reusable = previous.as_ref().and_then(|(_, created_at, states, _)| {
+            let state = states.get(&entry.path)?;
+            let mtime = mtime_ns(entry)?;
+            let racy = mtime >= created_at.saturating_sub(2_000).saturating_mul(1_000_000);
+            (state.size == entry.size && state.mtime_ns == Some(mtime) && !racy)
+                .then_some(state.content_hash)
+        });
+        let cached = reusable.and_then(|hash| {
+            let language = entry.language?;
+            load_cached(&writer.conn, &entry.path, language, &hash).map(|p| (hash, p))
+        });
+        match cached {
+            Some((hash, parsed)) => {
+                stats.cached += 1;
+                results.push(FileResult {
+                    entry: entry.clone(),
+                    hash: Some(hash),
+                    lines: parsed.line_count,
+                    diagnostics: syntax_diagnostic(&parsed).into_iter().collect(),
+                    parsed: Some(parsed),
+                    fresh: false,
+                });
+            }
+            None => to_read.push(entry.clone()),
+        }
+    }
+
+    // Read and parse the rest on a bounded pool through a bounded channel.
+    let total = to_read.len();
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(config.analysis.effective_threads())
         .thread_name(|i| format!("repomap-parse-{i}"))
         .build()
         .map_err(|e| Error::Usage(format!("cannot start worker threads: {e}")))?;
-    let mut results: Vec<FileResult> = Vec::with_capacity(total);
-    std::thread::scope(|scope| -> Result<()> {
+    let mut read: Vec<FileResult> = Vec::with_capacity(total);
+    std::thread::scope(|scope| {
         let (tx, rx) = mpsc::sync_channel::<FileResult>(256);
-        let files = scan.files.clone();
         let worker_cancel = cancel.clone();
         scope.spawn(move || {
             pool.install(|| {
-                files.into_par_iter().for_each_with(tx, |tx, entry| {
+                to_read.into_par_iter().for_each_with(tx, |tx, entry| {
                     if worker_cancel.is_cancelled() {
                         return;
                     }
@@ -229,10 +384,10 @@ pub fn run(
             });
         });
         for result in rx {
-            results.push(result);
-            if results.len().is_multiple_of(64) || results.len() == total {
+            read.push(result);
+            if read.len().is_multiple_of(64) || read.len() == total {
                 progress(Progress::Parsing {
-                    done: results.len(),
+                    done: read.len(),
                     total,
                 });
             }
@@ -240,52 +395,192 @@ pub fn run(
                 break;
             }
         }
-        Ok(())
-    })?;
+    });
     if cancel.is_cancelled() {
         return Err(Error::Cancelled);
     }
+    stats.reparsed = read.iter().filter(|r| r.fresh).count();
+    results.extend(read);
     results.sort_by(|a, b| a.entry.path.cmp(&b.entry.path));
+
+    // Change detection and the re-resolution set.
+    let mut affected: Option<HashSet<PathBuf>> = None;
+    if let Some((previous_id, _, states, inputs)) = &previous {
+        let current: HashSet<&Path> = results.iter().map(|r| r.entry.path.as_path()).collect();
+        stats.deleted = states
+            .keys()
+            .filter(|p| !current.contains(p.as_path()))
+            .count();
+        let mut changed: Vec<(&FileResult, Option<ContentHash>)> = Vec::new();
+        for result in &results {
+            match states.get(&result.entry.path) {
+                None => stats.added += 1,
+                Some(state) if Some(state.content_hash) != result.hash => {
+                    stats.modified += 1;
+                    changed.push((result, Some(state.content_hash)));
+                }
+                Some(_) => {}
+            }
+        }
+        let escalation = if stats.added + stats.deleted > 0 {
+            Some("files were added or deleted".to_owned())
+        } else if inputs.config_hash != config.fingerprint() {
+            Some("configuration changed".to_owned())
+        } else if inputs.resolver_versions != resolver_versions()
+            || inputs.parser_versions != parser_versions(&results)
+        {
+            Some("analysis rules changed".to_owned())
+        } else if let Some((r, _)) = changed.iter().find(|(r, _)| is_manifest(&r.entry.path)) {
+            Some(format!(
+                "{} changed",
+                repomap_storage::paths::display_path(&r.entry.path)
+            ))
+        } else {
+            None
+        };
+        match escalation {
+            Some(reason) => stats.escalation = Some(reason),
+            None => {
+                let mut set: HashSet<PathBuf> = HashSet::new();
+                let mut surface_changed: HashSet<String> = HashSet::new();
+                let mut names: HashSet<String> = HashSet::new();
+                let mut unknown_old = false;
+                for (result, old_hash) in &changed {
+                    set.insert(result.entry.path.clone());
+                    let old = match (result.entry.language, old_hash) {
+                        (Some(language), Some(hash)) => {
+                            load_cached(&writer.conn, &result.entry.path, language, hash)
+                        }
+                        _ => None,
+                    };
+                    match (&old, &result.parsed) {
+                        (Some(old), Some(new)) if surface(old) == surface(new) => {}
+                        (Some(old), Some(new)) => {
+                            surface_changed
+                                .insert(repomap_storage::paths::display_path(&result.entry.path));
+                            names.extend(
+                                decl_names(old)
+                                    .symmetric_difference(&decl_names(new))
+                                    .cloned(),
+                            );
+                        }
+                        (None, None) => {}
+                        _ => unknown_old = true,
+                    }
+                }
+                if unknown_old {
+                    stats.escalation = Some("previous extraction unavailable".to_owned());
+                } else {
+                    for (dependency, consumer) in
+                        repomap_storage::cache::dependencies(&writer.conn, *previous_id)?
+                    {
+                        let Some(consumer) = consumer else { continue };
+                        let hit = match dependency.kind {
+                            InputKind::File => surface_changed.contains(&dependency.key),
+                            InputKind::Name => match dependency.key.split_once('#') {
+                                Some(("*", name)) => names.contains(name),
+                                Some((path, _)) => surface_changed.contains(path),
+                                None => false,
+                            },
+                            InputKind::Module | InputKind::Config => false,
+                        };
+                        if hit {
+                            set.insert(consumer);
+                        }
+                    }
+                    affected = Some(set);
+                }
+            }
+        }
+    }
 
     // Resolve.
     progress(Progress::Resolving);
+    for result in &mut results {
+        diagnostics.append(&mut result.diagnostics);
+    }
     let parsed: Vec<ParsedFile> = results.iter().filter_map(|r| r.parsed.clone()).collect();
     let layout = Layout::discover(results.iter().map(|r| r.entry.path.as_path()), |p| {
         std::fs::read_to_string(root.join(p)).ok()
     });
-    let graph = resolve::resolve(&parsed, &layout);
-    cancel.check()?;
-
-    // Convert to storage records.
-    for result in &mut results {
-        diagnostics.append(&mut result.diagnostics);
-    }
-    let content = records(&results, &graph);
-    let resolution = ResolutionCounts {
-        resolved: graph.count(Resolution::Resolved),
-        candidates: graph.count(Resolution::Candidates),
-        unresolved: graph.count(Resolution::Unresolved),
-        external: graph.count(Resolution::External),
+    let carried = match (&affected, &previous) {
+        (Some(_), Some((parent, ..))) => Some((
+            repomap_storage::cache::edge_records(&writer.conn, *parent)?,
+            repomap_storage::cache::dependencies(&writer.conn, *parent)?,
+        )),
+        _ => None,
     };
+    let content = loop {
+        let graph = match &affected {
+            Some(set) => resolve::resolve_subset(&parsed, &layout, set),
+            None => resolve::resolve(&parsed, &layout),
+        };
+        cancel.check()?;
+        let mut content = records(&results, &graph);
+        let (Some(set), Some((edges, deps))) = (&affected, &carried) else {
+            stats.reresolved = parsed.len();
+            break content;
+        };
+        // Carry over edges and dependencies of files outside the set. An
+        // edge whose target disappeared means its file is affected too.
+        let keys: HashSet<&str> = content.entities.iter().map(|e| e.key.as_str()).collect();
+        let mut missed: HashSet<PathBuf> = HashSet::new();
+        let mut extra_edges = Vec::new();
+        for (edge, path) in edges {
+            let Some(path) = path else { continue };
+            if set.contains(path) || !keys.contains(edge.source.as_str()) {
+                continue;
+            }
+            match &edge.target {
+                EdgeTarget::Entity(target) if !keys.contains(target.as_str()) => {
+                    missed.insert(path.clone());
+                }
+                _ => extra_edges.push(edge.clone()),
+            }
+        }
+        if !missed.is_empty() {
+            let mut grown = set.clone();
+            grown.extend(missed);
+            affected = Some(grown);
+            continue;
+        }
+        content.edges.extend(extra_edges);
+        for (dependency, path) in deps {
+            if let Some(path) = path
+                && !set.contains(path)
+                && keys.contains(dependency.consumer.as_str())
+            {
+                content.dependencies.push(dependency.clone());
+            }
+        }
+        content.dependencies.sort();
+        content.dependencies.dedup();
+        stats.reresolved = set.len();
+        break content;
+    };
+    let resolution = resolution_counts(&content);
 
-    let parent = current_snapshot(&writer.conn)?;
     let snapshot = NewSnapshot {
         kind: SnapshotKind::Local,
         git_commit_oid: None,
         input_hash: input_hash(&results),
         config_hash: config.fingerprint(),
         parser_versions: parser_versions(&results),
-        resolver_versions: format!("{{\"resolver\":{RESOLVER_VERSION}}}"),
+        resolver_versions: resolver_versions(),
         has_source: true,
         label: None,
         parents: parent.into_iter().collect(),
         worktree: Vec::new(),
     };
     let run = RunRecord {
-        kind: RunKind::Full,
+        kind: if affected.is_some() {
+            RunKind::Incremental
+        } else {
+            RunKind::Full
+        },
         started_at,
-        files_scanned: total as u64,
-        files_parsed: parsed.len() as u64,
+        files_scanned: results.len() as u64,
+        files_parsed: stats.reparsed as u64,
         diagnostics,
     };
     progress(Progress::Writing);
@@ -298,6 +593,17 @@ pub fn run(
         },
         cancel,
     )?;
+    let fresh: Vec<_> = results
+        .iter()
+        .filter(|r| r.fresh)
+        .filter_map(|r| {
+            let parsed = r.parsed.as_ref()?;
+            let version = extractor(parsed.language)?.version();
+            let data = serde_json::to_vec(parsed).ok()?;
+            Some((r.hash?, parsed.language, version, data))
+        })
+        .collect();
+    repomap_storage::cache::put_parsed(&mut writer.conn, &fresh)?;
 
     let mut languages = BTreeMap::new();
     for result in &results {
@@ -308,17 +614,43 @@ pub fn run(
     Ok(IndexReport {
         root,
         project_id: project.id.to_string(),
+        mode: if affected.is_some() {
+            IndexMode::Incremental
+        } else {
+            IndexMode::Full
+        },
         snapshot: outcome.snapshot.get(),
         parent: parent.map(|p| p.get()),
         generation: outcome.generation,
-        files: total,
+        files: results.len(),
         parsed: parsed.len(),
         languages,
         entities: outcome.entities.into(),
         edges: outcome.edges.into(),
         resolution,
+        incremental: (mode == IndexMode::Incremental).then_some(stats),
         elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
     })
+}
+
+fn resolver_versions() -> String {
+    format!("{{\"resolver\":{RESOLVER_VERSION}}}")
+}
+
+fn resolution_counts(content: &SnapshotContent) -> ResolutionCounts {
+    let mut counts = ResolutionCounts::default();
+    for edge in &content.edges {
+        if edge.kind == repomap_core::EdgeKind::Contains {
+            continue;
+        }
+        match edge.resolution {
+            Resolution::Resolved => counts.resolved += 1,
+            Resolution::Candidates => counts.candidates += 1,
+            Resolution::Unresolved => counts.unresolved += 1,
+            Resolution::External => counts.external += 1,
+        }
+    }
+    counts
 }
 
 fn input_hash(results: &[FileResult]) -> ContentHash {
@@ -388,7 +720,7 @@ fn records(results: &[FileResult], graph: &ResolvedGraph) -> SnapshotContent {
                 .parsed
                 .as_ref()
                 .map_or(AnalysisLevel::File, |p| p.level),
-            metrics: Some(format!("{{\"lines\":{}}}", result.lines)),
+            metrics: Some(format!("{{\"lines\":{}}}", result.lines())),
         });
         if let Some(hash) = result.hash {
             content.files.push(FileStateRecord {

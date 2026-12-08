@@ -10,6 +10,7 @@
 //!   checkpoints.
 //! - Full-text search synchronized with snapshot generations.
 
+pub mod cache;
 pub mod db;
 pub mod error;
 pub mod history;

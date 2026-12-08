@@ -302,3 +302,40 @@ fn output_is_deterministic() {
     assert_eq!(a.dependencies, b.dependencies);
     let _ = PathBuf::new();
 }
+
+#[test]
+fn subset_resolution_matches_the_full_result_for_included_files() {
+    let files = [
+        ("a.py", "from b import g\n\ndef f():\n    g()\n    h()\n"),
+        ("b.py", "def g():\n    pass\n\ndef h():\n    pass\n"),
+        ("c.py", "import b\n\ndef k():\n    b.h()\n"),
+    ];
+    let full = project(&files);
+    let parsed: Vec<ParsedFile> = files
+        .iter()
+        .map(|(p, t)| {
+            parse_file(
+                Path::new(p),
+                Language::Python,
+                &SourceText::from_bytes(t.as_bytes()),
+            )
+            .unwrap()
+        })
+        .collect();
+    let layout = Layout::discover(files.iter().map(|(p, _)| Path::new(*p)), |_| None);
+    let include: HashSet<PathBuf> = [PathBuf::from("a.py")].into();
+    let subset = resolve_subset(&parsed, &layout, &include);
+    let expected: Vec<_> = full
+        .edges
+        .iter()
+        .filter(|e| e.source.path() == Path::new("a.py"))
+        .cloned()
+        .collect();
+    assert_eq!(subset.edges, expected);
+    assert!(
+        subset
+            .dependencies
+            .iter()
+            .all(|d| d.consumer.path() == Path::new("a.py"))
+    );
+}

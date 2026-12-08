@@ -239,3 +239,15 @@ CREATE TABLE search_state (
     generation  INTEGER NOT NULL,
     snapshot_id INTEGER
 );
+
+-- Parse cache ----------------------------------------------------------------
+
+-- Serialized per-file extraction results keyed by content, so incremental
+-- runs do not re-parse unchanged files. Never contains raw source text.
+CREATE TABLE parse_cache (
+    content_hash      BLOB NOT NULL,
+    language          TEXT NOT NULL,
+    extractor_version INTEGER NOT NULL,
+    data              BLOB NOT NULL,
+    PRIMARY KEY (content_hash, language, extractor_version)
+) WITHOUT ROWID;
