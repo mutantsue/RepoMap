@@ -69,23 +69,25 @@ fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
-/// Every entry under `root` with its bytes and modification time.
-fn state(root: &Path) -> BTreeMap<PathBuf, (Vec<u8>, SystemTime)> {
+/// Every entry under `root`: files with their bytes and modification time,
+/// directories by name only. Directory timestamps are left out because
+/// Windows reports them from a lazily updated cache in the parent
+/// directory; the entry set still catches anything created or deleted.
+fn state(root: &Path) -> BTreeMap<PathBuf, Option<(Vec<u8>, SystemTime)>> {
     let mut out = BTreeMap::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
         for entry in fs::read_dir(&dir).unwrap() {
-            let entry = entry.unwrap();
-            let path = entry.path();
-            let meta = entry.metadata().unwrap();
-            let bytes = if meta.is_dir() {
-                stack.push(path.clone());
-                Vec::new()
-            } else {
-                fs::read(&path).unwrap()
-            };
+            let path = entry.unwrap().path();
+            let meta = fs::symlink_metadata(&path).unwrap();
             let rel = path.strip_prefix(root).unwrap().to_path_buf();
-            out.insert(rel, (bytes, meta.modified().unwrap()));
+            if meta.is_dir() {
+                stack.push(path);
+                out.insert(rel, None);
+            } else {
+                let modified = fs::metadata(&path).unwrap().modified().unwrap();
+                out.insert(rel, Some((fs::read(&path).unwrap(), modified)));
+            }
         }
     }
     out
