@@ -1,0 +1,70 @@
+# Dependency policy enforced by cargo-deny in CI.
+# https://embarkstudios.github.io/cargo-deny/
+
+[graph]
+all-features = true
+
+[output]
+feature-depth = 1
+
+[advisories]
+# Fail on vulnerabilities and unsound crates anywhere in the graph; report
+# unmaintained crates only when we depend on them directly.
+unmaintained = "workspace"
+unsound = "all"
+yanked = "deny"
+ignore = []
+
+[licenses]
+# Permissive licenses compatible with distributing RepoMap under MIT.
+allow = [
+  "MIT",
+  "MIT-0",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "ISC",
+  "Unicode-3.0",
+  "Zlib",
+]
+confidence-threshold = 0.9
+# Some allowed licenses are kept for dependencies planned in the roadmap.
+unused-allowed-license = "allow"
+exceptions = [
+  # egui's bundled default fonts (Hack, Noto Emoji, Ubuntu Light).
+  { crate = "epaint_default_fonts", allow = ["OFL-1.1", "Ubuntu-font-1.0"] },
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+highlight = "all"
+
+# RepoMap must never perform network I/O (see SECURITY.md). Crates whose
+# purpose is network communication are banned outright so that a transitive
+# dependency cannot introduce it silently.
+deny = [
+  { crate = "reqwest", reason = "RepoMap performs no network access" },
+  { crate = "hyper", reason = "RepoMap performs no network access" },
+  { crate = "ureq", reason = "RepoMap performs no network access" },
+  { crate = "curl", reason = "RepoMap performs no network access" },
+  { crate = "curl-sys", reason = "RepoMap performs no network access" },
+  { crate = "isahc", reason = "RepoMap performs no network access" },
+  { crate = "surf", reason = "RepoMap performs no network access" },
+  { crate = "attohttpc", reason = "RepoMap performs no network access" },
+  { crate = "tungstenite", reason = "RepoMap performs no network access" },
+  { crate = "openssl", reason = "No TLS stack is needed without network access" },
+  { crate = "native-tls", reason = "No TLS stack is needed without network access" },
+  { crate = "rustls", reason = "No TLS stack is needed without network access" },
+  { crate = "gix-transport", reason = "Git support must be built without network transports" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

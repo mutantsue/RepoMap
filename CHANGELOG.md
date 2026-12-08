@@ -19,3 +19,8 @@ explicitly.
   policy, and an example configuration file.
 - `repomap --version` and a minimal `repomap-desktop` window that verifies
   the native GUI toolchain.
+- Continuous integration on Linux, macOS, and Windows (format, clippy,
+  docs, build, test, CLI smoke test), a weekly security audit, and a
+  `cargo-deny` policy that bans networking and TLS crates.
+- Dependabot configuration, CODEOWNERS, and issue and pull request
+  templates.

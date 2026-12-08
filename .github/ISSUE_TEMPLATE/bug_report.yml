@@ -1,0 +1,60 @@
+name: Bug report
+description: Something does not work as documented.
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please do not paste private source code or secrets.
+        Security issues must be reported privately (see SECURITY.md).
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Commands you ran, or a minimal public repository that shows the problem.
+      placeholder: |
+        1. repomap index ./project
+        2. repomap impact ./project --file src/lib.rs
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: RepoMap version
+      description: Output of `repomap --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows x64
+        - Windows ARM64
+        - macOS Apple Silicon
+        - macOS Intel
+        - Linux x64
+        - Linux ARM64
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Interface
+      options:
+        - CLI
+        - Desktop app
+        - Both
+  - type: textarea
+    id: logs
+    attributes:
+      label: Diagnostics
+      description: Output with `--verbose`. RepoMap logs never contain source text, but review before posting.
+      render: text

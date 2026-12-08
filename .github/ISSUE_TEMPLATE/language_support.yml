@@ -1,0 +1,28 @@
+name: Language support
+description: Request or improve analysis for a programming language.
+labels: ["language", "triage"]
+body:
+  - type: input
+    id: language
+    attributes:
+      label: Language
+    validations:
+      required: true
+  - type: dropdown
+    id: level
+    attributes:
+      label: Requested analysis level
+      description: See docs/language-support.md.
+      options:
+        - L2 syntax and symbols
+        - L3 module resolution
+        - L4 types and references
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Constructs that are missing or wrong, with small public code samples.
+    validations:
+      required: true

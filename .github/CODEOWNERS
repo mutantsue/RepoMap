@@ -1,0 +1,8 @@
+# Default reviewers for every change.
+* @mutantsue
+
+# Security-sensitive areas require explicit owner review.
+/SECURITY.md      @mutantsue
+/deny.toml        @mutantsue
+/.github/         @mutantsue
+/docs/adr/        @mutantsue
