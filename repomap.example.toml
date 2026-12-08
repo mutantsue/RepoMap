@@ -1,0 +1,51 @@
+# RepoMap configuration example.
+#
+# RepoMap works without any configuration. Values below are the built-in
+# defaults; they are candidates that will be confirmed by benchmarks.
+#
+# Configuration is layered: built-in defaults < user configuration file <
+# project `repomap.toml` (only if you create it) < command-line options.
+# RepoMap never writes a configuration file into your project on its own.
+
+[scan]
+respect_gitignore = true
+follow_symlinks = false        # when true, links must stay inside the project
+max_file_size_mb = 10
+exclude = [
+  ".git/**",
+  "node_modules/**",
+  "target/**",
+  "dist/**",
+  "build/**",
+  "vendor/**",
+  ".venv/**",
+  "**/.env*",
+  "**/*.pem",
+  "**/*.key",
+]
+
+[analysis]
+threads = 0                    # 0 = automatic
+incremental = true
+
+[storage]
+max_cache_size_mb = 4096
+
+[history]
+enabled = true
+retention_days = 30
+max_local_snapshots = 100
+checkpoint_interval = 20
+retain_source = false          # opt-in: keep past source text without Git objects
+
+[graph]
+max_visible_nodes = 500
+default_depth = 2
+
+[context]
+max_tokens = 32000
+include_tests = true
+
+[privacy]
+telemetry = false              # there is no telemetry; reserved and always false
+network_access = false

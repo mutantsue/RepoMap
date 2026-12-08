@@ -30,7 +30,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ planned
 | # | Commit | Scope | Delivers | Status |
 |---|---|---|---|---|
 | 1 | `docs(repo): add project documentation and repository standards` | README, SECURITY, CONTRIBUTING, CODE_OF_CONDUCT, CHANGELOG, `.editorconfig`, `.gitattributes`, `.gitignore`, architecture, data model, CLI contract, language matrix, requirements, roadmap, ADRs 0001–0004 | Shared understanding of the design | ✅ |
-| 2 | `build: scaffold cargo workspace with seven crates` | Workspace manifest, pinned toolchain, lint policy, `rustfmt.toml`, crate skeletons with core ID types, `repomap --version`, example config | Compilable skeleton with enforced layering | ⬜ |
+| 2 | `build: scaffold cargo workspace with seven crates` | Workspace manifest, pinned toolchain, lint policy, `rustfmt.toml`, crate skeletons with core ID types, `repomap --version`, example config | Compilable skeleton with enforced layering | ✅ |
 | 3 | `ci: add GitHub Actions, dependency policy, and community templates` | CI matrix (Linux/macOS/Windows: fmt, clippy, test, build), `cargo-deny` (advisories, licenses, network-crate bans), Dependabot, issue/PR templates, CODEOWNERS | Quality gate on every PR | ⬜ |
 
 ### v0.1 — Scanner, CLI, platform, storage base

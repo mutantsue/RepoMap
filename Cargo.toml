@@ -1,0 +1,52 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0-dev"
+edition = "2024"
+rust-version = "1.97"
+license = "MIT"
+repository = "https://github.com/mutantsue/RepoMap"
+homepage = "https://github.com/mutantsue/RepoMap"
+authors = ["RepoMap contributors"]
+publish = false
+
+[workspace.dependencies]
+# Internal crates
+repomap-core = { path = "crates/repomap-core", version = "0.1.0-dev" }
+repomap-analysis = { path = "crates/repomap-analysis", version = "0.1.0-dev" }
+repomap-storage = { path = "crates/repomap-storage", version = "0.1.0-dev" }
+repomap-history = { path = "crates/repomap-history", version = "0.1.0-dev" }
+repomap-engine = { path = "crates/repomap-engine", version = "0.1.0-dev" }
+
+# External crates. Versions are pinned here when a crate is first used and
+# locked in Cargo.lock. See docs/architecture.md for the planned stack.
+anyhow = "1.0.100"
+clap = { version = "4.6.10", features = ["derive"] }
+eframe = { version = "0.38.0", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+thiserror = "2.0.17"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+unwrap_used = "warn"
+undocumented_unsafe_blocks = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[profile.dev.package."*"]
+# Dependencies (parsers, SQLite) are compiled with optimizations so that
+# debug builds remain usable on real repositories.
+opt-level = 2

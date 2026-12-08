@@ -14,3 +14,8 @@ explicitly.
 - Project documentation: README, security policy, contributing guide, code of
   conduct, architecture, temporal data model, CLI contract, language support,
   requirements summary, roadmap, and architecture decision records.
+- Cargo workspace with seven crates (`core`, `analysis`, `storage`,
+  `history`, `engine`, `cli`, `desktop`), pinned toolchain, shared lint
+  policy, and an example configuration file.
+- `repomap --version` and a minimal `repomap-desktop` window that verifies
+  the native GUI toolchain.

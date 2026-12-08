@@ -1,0 +1,20 @@
+[package]
+name = "repomap-engine"
+description = "Application services shared by the RepoMap CLI and desktop app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+repomap-core.workspace = true
+repomap-analysis.workspace = true
+repomap-storage.workspace = true
+repomap-history.workspace = true
+
+[lints]
+workspace = true
