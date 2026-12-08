@@ -3,4 +3,4 @@
 pub mod canvas;
 pub mod layout;
 
-pub use canvas::{CanvasState, GraphModel};
+pub use canvas::{CanvasState, ChangeMark, GraphModel};

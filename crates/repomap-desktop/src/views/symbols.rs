@@ -106,6 +106,7 @@ fn symbol_selection(file: &FileOutline, entry: &OutlineEntry) -> Selection {
         line: entry.line,
         end_line: entry.end_line,
         qualified_name: Some(entry.qualified_name.clone()),
+        entity: Some(entry.entity),
     }
 }
 
@@ -117,6 +118,7 @@ fn file_selection(file: &FileOutline) -> Selection {
         line: None,
         end_line: None,
         qualified_name: None,
+        entity: Some(file.entity),
     }
 }
 

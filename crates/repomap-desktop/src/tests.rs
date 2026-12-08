@@ -110,7 +110,7 @@ fn welcome_screen_renders_and_shortcuts_toggle_state() {
     assert!(!Settings::load(&harness.settings_path).show_inspector);
 
     // View shortcuts need an open project.
-    harness.press(View::Snapshots.shortcut());
+    harness.press(View::History.shortcut());
     assert_eq!(harness.app.view(), View::Overview);
 
     // Help and settings windows render without a project.
@@ -147,8 +147,8 @@ fn opens_indexes_and_browses_a_project() {
     assert!(!notice.error);
     assert!(notice.text.contains(&format!("#{snapshot}")));
 
-    harness.press(View::Snapshots.shortcut());
-    assert_eq!(harness.app.view(), View::Snapshots);
+    harness.press(View::History.shortcut());
+    assert_eq!(harness.app.view(), View::History);
     harness.app.toggle_pin(snapshot);
     harness.settle();
     let project = harness.app.project().unwrap();
@@ -212,6 +212,15 @@ fn every_shortcut_is_distinct() {
     for (index, (_, shortcut)) in shortcuts.iter().enumerate() {
         for (_, other) in &shortcuts[index + 1..] {
             assert_ne!(shortcut, other);
+        }
+        // Keyboard zoom belongs to egui.
+        for zoom in [
+            egui::gui_zoom::kb_shortcuts::ZOOM_IN,
+            egui::gui_zoom::kb_shortcuts::ZOOM_IN_SECONDARY,
+            egui::gui_zoom::kb_shortcuts::ZOOM_OUT,
+            egui::gui_zoom::kb_shortcuts::ZOOM_RESET,
+        ] {
+            assert_ne!(*shortcut, zoom);
         }
     }
 }
@@ -351,5 +360,192 @@ fn key(key: egui::Key) -> egui::Event {
         pressed: true,
         repeat: false,
         modifiers: egui::Modifiers::NONE,
+    }
+}
+
+fn git(root: &Path, args: &[&str]) {
+    let out = std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+        ])
+        .args([
+            "-c",
+            "init.defaultBranch=main",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .current_dir(root)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}: {out:?}");
+}
+
+fn select_symbol(harness: &mut Harness, path: &str, name: &str) {
+    let outline = harness
+        .app
+        .engine
+        .outline(&harness.app.project().unwrap().root)
+        .unwrap();
+    let (file, entry) = outline
+        .files
+        .iter()
+        .filter(|file| file.path == path)
+        .find_map(|file| {
+            file.symbols
+                .iter()
+                .find(|entry| entry.name == name)
+                .map(|entry| (file, entry))
+        })
+        .expect("symbol in outline");
+    harness.app.selection = Some(app::Selection {
+        kind: entry.symbol_kind.clone(),
+        label: entry.name.clone(),
+        path: Some(file.path.clone()),
+        line: entry.line,
+        end_line: entry.end_line,
+        qualified_name: Some(entry.qualified_name.clone()),
+        entity: Some(entry.entity),
+    });
+}
+
+#[test]
+fn history_changes_flow_impact_and_context_views() {
+    let mut harness = Harness::new();
+    let project = tempfile::tempdir().unwrap();
+    let root = project.path().canonicalize().unwrap();
+    sample_project(&root);
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "-A"]);
+    git(&root, &["commit", "-q", "-m", "first"]);
+    harness.app.open_project(root.clone());
+    harness.settle();
+    harness.app.index_project();
+    harness.settle();
+
+    // History lists the commit, analyzed by the snapshot just made.
+    harness.app.set_view(View::History);
+    harness.settle();
+    let commits = harness.app.history.commits.clone().expect("commits loaded");
+    assert_eq!(commits.len(), 1);
+    assert_eq!(commits[0].summary, "first");
+    assert_eq!(harness.app.history.rows.len(), 1);
+
+    // Change the working tree: a new function called from `load`.
+    fs::write(
+        root.join("pkg/core.py"),
+        "def load(path):\n    return parse(clean(path))\n\n\ndef clean(path):\n    return path\n\n\ndef parse(path):\n    return path.strip()\n",
+    )
+    .unwrap();
+
+    // Compare HEAD with the working tree; the working tree is analyzed.
+    harness.app.compare.base = "HEAD".to_owned();
+    harness.app.compare.target = "WORKTREE".to_owned();
+    harness.app.run_diff();
+    assert_eq!(harness.app.view(), View::Changes);
+    harness.settle();
+    let report = harness.app.changes.report.clone().expect("diff report");
+    let diff = &report.diffs[0].diff;
+    assert!(report.diffs[0].to.analyzed_now);
+    assert!(
+        diff.symbols
+            .iter()
+            .any(|s| s.qualified_name.ends_with("clean")
+                && s.change == repomap_engine::Change::Added)
+    );
+    // The new snapshot shows up in History after the background refresh.
+    harness.settle();
+    assert_eq!(harness.app.project().unwrap().snapshots.len(), 2);
+
+    // Changes can be marked on the graph.
+    harness.app.changes.on_graph = true;
+    harness.app.update_graph_marks();
+    assert_eq!(
+        harness.app.architecture.canvas.marks.get("pkg/core.py"),
+        Some(&crate::graph::ChangeMark::Changed)
+    );
+    harness.app.set_view(View::Architecture);
+    harness.settle();
+
+    // Flow of `load` shows the new callee; comparing marks it as added.
+    select_symbol(&mut harness, "pkg/core.py", "load");
+    harness.app.set_view(View::Flow);
+    harness.app.flow.compare = true;
+    harness.settle();
+    let flow = harness.app.flow.report.clone().expect("flow report");
+    assert!(flow.edges.iter().any(|e| e.target_name.ends_with("clean")));
+    let flow_diff = harness.app.flow.diff.clone().expect("flow diff");
+    assert!(
+        flow_diff
+            .added_edges
+            .iter()
+            .any(|e| e.target_name.ends_with("clean"))
+    );
+    let marks = crate::views::flow::FlowMarks::of(&flow_diff);
+    assert!(
+        marks
+            .edges
+            .values()
+            .any(|m| *m == crate::graph::ChangeMark::Added)
+    );
+
+    // Impact of `parse` reaches `load` directly and `main` indirectly.
+    select_symbol(&mut harness, "pkg/core.py", "parse");
+    harness.app.set_view(View::Impact);
+    harness.settle();
+    let impact = harness.app.impact.report.clone().expect("impact report");
+    let names: Vec<&str> = impact
+        .direct
+        .iter()
+        .chain(&impact.indirect)
+        .map(|entry| entry.entity.name.as_str())
+        .collect();
+    assert!(names.contains(&"load"), "{names:?}");
+    assert!(names.contains(&"main"), "{names:?}");
+
+    // The context view previews first, then builds and renders on request.
+    harness.app.set_view(View::Context);
+    harness.settle();
+    let preview = harness.app.context.bundle.clone().expect("preview");
+    assert!(preview.preview);
+    assert!(!preview.sections.is_empty());
+    let full = crate::views::context::ContextKey {
+        preview: false,
+        ..harness.app.context.key.clone().unwrap()
+    };
+    harness.app.request_context(full);
+    harness.settle();
+    let bundle = harness.app.context.bundle.clone().expect("bundle");
+    assert!(!bundle.preview);
+    // Rendering happened on the frame after the bundle arrived.
+    assert!(harness.app.context.rendered.contains("parse"));
+    // The built bundle stays until the settings change.
+    harness.frame(Vec::new());
+    assert!(!harness.app.context.bundle.as_ref().unwrap().preview);
+
+    // Lineage of the selected symbol loads in History.
+    let entity = harness.app.selection.as_ref().unwrap().symbol().unwrap();
+    harness.app.show_history(entity);
+    harness.settle();
+    let lineage = harness.app.history.lineage.clone().expect("lineage");
+    assert_eq!(lineage.entity, entity);
+    assert!(!lineage.entries.is_empty());
+
+    // Every new view renders without a selection, too.
+    harness.app.selection = None;
+    for view in [
+        View::Changes,
+        View::History,
+        View::Flow,
+        View::Impact,
+        View::Context,
+    ] {
+        harness.app.set_view(view);
+        harness.frame(Vec::new());
     }
 }

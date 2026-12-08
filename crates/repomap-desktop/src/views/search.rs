@@ -344,6 +344,7 @@ impl App {
                     line: result.line,
                     end_line: None,
                     qualified_name: (!file).then(|| result.qualified_name.clone()),
+                    entity: Some(result.entity),
                 })
             }
             SearchResults::Code(report) => {
@@ -355,6 +356,7 @@ impl App {
                     line: u32::try_from(found.line).ok(),
                     end_line: None,
                     qualified_name: None,
+                    entity: None,
                 })
             }
         }

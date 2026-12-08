@@ -14,7 +14,9 @@ use std::thread;
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
 use repomap_engine::project::ProjectInfo;
 use repomap_engine::{
-    Engine, ErrorKind, IndexReport, OutlineReport, Progress, SnapshotEntry, SourceFile,
+    CommitEntry, ContextBundle, DiffReport, Engine, ErrorKind, FlowDiffReport, FlowReport,
+    HistoryReport, ImpactReport, IndexReport, OutlineReport, Progress, SnapshotEntry, SourceFile,
+    Target,
 };
 
 use crate::display;
@@ -22,7 +24,12 @@ use crate::graph::GraphModel;
 use crate::settings::{SCALE_RANGE, Settings, Theme};
 use crate::tasks::{Outcome, TaskContext, TaskId, TaskQueue, TaskState, Waker};
 use crate::views::architecture::{ArchitectureState, GraphKey};
+use crate::views::changes::ChangesState;
 use crate::views::code::CodeState;
+use crate::views::context::{ContextKey, ContextState};
+use crate::views::flow::{FlowKey, FlowState};
+use crate::views::history::{CompareState, HistoryState};
+use crate::views::impact::ImpactState;
 use crate::views::search::{SearchResults, SearchState};
 use crate::views::symbols::{DirTree, SymbolsState};
 
@@ -56,19 +63,31 @@ pub enum View {
     Architecture,
     /// Source of one file.
     Code,
-    /// Published snapshots.
-    Snapshots,
+    /// Differences between two revisions.
+    Changes,
+    /// Git commits, local snapshots, and symbol lineage.
+    History,
+    /// Callees and callers of a symbol.
+    Flow,
+    /// What depends on a file or symbol.
+    Impact,
+    /// Context bundles for AI assistants.
+    Context,
 }
 
 impl View {
     /// Every view, in navigator order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 10] = [
         Self::Overview,
         Self::Search,
         Self::Symbols,
         Self::Architecture,
         Self::Code,
-        Self::Snapshots,
+        Self::Changes,
+        Self::History,
+        Self::Flow,
+        Self::Impact,
+        Self::Context,
     ];
 
     /// Navigator label.
@@ -79,11 +98,16 @@ impl View {
             Self::Symbols => "Symbols",
             Self::Architecture => "Architecture",
             Self::Code => "Code",
-            Self::Snapshots => "Snapshots",
+            Self::Changes => "Changes",
+            Self::History => "History",
+            Self::Flow => "Flow",
+            Self::Impact => "Impact",
+            Self::Context => "AI Context",
         }
     }
 
-    /// Shortcut that selects the view (Ctrl+1, Ctrl+2, ...).
+    /// Shortcut that selects the view: Ctrl+1 ... Ctrl+9, and Ctrl+Shift+A
+    /// for the tenth (Ctrl+0 resets the zoom).
     pub fn shortcut(self) -> KeyboardShortcut {
         const KEYS: [Key; 9] = [
             Key::Num1,
@@ -97,7 +121,10 @@ impl View {
             Key::Num9,
         ];
         let index = Self::ALL.iter().position(|view| *view == self).unwrap_or(0);
-        KeyboardShortcut::new(Modifiers::COMMAND, KEYS[index])
+        match KEYS.get(index) {
+            Some(key) => KeyboardShortcut::new(Modifiers::COMMAND, *key),
+            None => KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::A),
+        }
     }
 }
 
@@ -154,6 +181,22 @@ pub enum Job {
     Graph(GraphKey, Arc<GraphModel>),
     /// A file's text.
     Source(SourceFile),
+    /// A project reloaded in the background, keeping the current view.
+    Refreshed(Box<Project>),
+    /// Git commits.
+    Commits(Arc<Vec<CommitEntry>>),
+    /// The lineage of an entity.
+    Lineage(i64, Arc<HistoryReport>),
+    /// A comparison of two revisions.
+    Diff(Arc<DiffReport>),
+    /// A traced flow.
+    Flow(FlowKey, Arc<FlowReport>),
+    /// A flow comparison.
+    FlowDiff((FlowKey, CompareState), Arc<FlowDiffReport>),
+    /// An impact report.
+    Impact((Target, u32, bool), Arc<ImpactReport>),
+    /// A context bundle or preview.
+    Context(ContextKey, Arc<ContextBundle>),
 }
 
 /// Interactive queries; a new one of a kind supersedes the previous.
@@ -167,6 +210,22 @@ pub enum Query {
     Graph,
     /// File text.
     Source,
+    /// Project reload after new snapshots appeared.
+    Refresh,
+    /// Git commit list.
+    Commits,
+    /// Symbol lineage.
+    Lineage,
+    /// Revision comparison.
+    Diff,
+    /// Flow trace.
+    Flow,
+    /// Flow comparison.
+    FlowDiff,
+    /// Impact analysis.
+    Impact,
+    /// AI context bundle.
+    Context,
 }
 
 /// The file, symbol, or graph node the user selected last.
@@ -184,6 +243,28 @@ pub struct Selection {
     pub end_line: Option<u32>,
     /// Qualified name of a declaration.
     pub qualified_name: Option<String>,
+    /// Entity id in the current snapshot, when known.
+    pub entity: Option<i64>,
+}
+
+impl Selection {
+    /// The entity id when the selection is a declaration.
+    pub fn symbol(&self) -> Option<i64> {
+        match self.kind.as_str() {
+            "file" | "module" | "package" | "external" => None,
+            _ => self.entity,
+        }
+    }
+
+    /// The selection as a query target: a file by path, a declaration by
+    /// entity id. Modules and packages are not targets.
+    pub fn target(&self) -> Option<Target> {
+        match (self.kind.as_str(), &self.path, self.symbol()) {
+            ("file", Some(path), _) => Some(Target::File(path.clone())),
+            (_, _, Some(id)) => Some(Target::Symbol(format!("id:{id}"))),
+            _ => None,
+        }
+    }
 }
 
 /// A message shown above the main view until dismissed.
@@ -213,6 +294,12 @@ pub struct App {
     pub(crate) symbols: SymbolsState,
     pub(crate) architecture: ArchitectureState,
     pub(crate) code: CodeState,
+    pub(crate) compare: CompareState,
+    pub(crate) history: HistoryState,
+    pub(crate) changes: ChangesState,
+    pub(crate) flow: FlowState,
+    pub(crate) impact: ImpactState,
+    pub(crate) context: ContextState,
     pub(crate) path_input: String,
     pub(crate) picker: Option<Receiver<Option<PathBuf>>>,
     pub(crate) notice: Option<Notice>,
@@ -246,6 +333,12 @@ impl App {
             symbols: SymbolsState::default(),
             architecture: ArchitectureState::default(),
             code: CodeState::default(),
+            compare: CompareState::default(),
+            history: HistoryState::default(),
+            changes: ChangesState::default(),
+            flow: FlowState::default(),
+            impact: ImpactState::default(),
+            context: ContextState::default(),
             path_input: String::new(),
             picker: None,
             notice: None,
@@ -302,6 +395,22 @@ impl App {
     where
         F: FnOnce(&Engine, &Path, &TaskContext) -> repomap_engine::Result<Job> + Send + 'static,
     {
+        self.start_query(kind, title, true, work);
+    }
+
+    /// Like [`App::run_query`], for long work that stays visible in the task
+    /// bar (and can be cancelled there).
+    pub(crate) fn run_task<F>(&mut self, kind: Query, title: impl Into<String>, work: F)
+    where
+        F: FnOnce(&Engine, &Path, &TaskContext) -> repomap_engine::Result<Job> + Send + 'static,
+    {
+        self.start_query(kind, title, false, work);
+    }
+
+    fn start_query<F>(&mut self, kind: Query, title: impl Into<String>, quiet: bool, work: F)
+    where
+        F: FnOnce(&Engine, &Path, &TaskContext) -> repomap_engine::Result<Job> + Send + 'static,
+    {
         let Some(project) = &self.project else {
             return;
         };
@@ -313,16 +422,33 @@ impl App {
         }
         let engine = self.engine.clone();
         let root = project.root.clone();
-        let id = self
-            .tasks
-            .spawn_quiet(title, move |context| finish(work(&engine, &root, context)));
+        let task = move |context: &TaskContext| finish(work(&engine, &root, context));
+        let id = if quiet {
+            self.tasks.spawn_quiet(title, task)
+        } else {
+            self.tasks.spawn(title, task)
+        };
         self.queries.insert(kind, id);
+    }
+
+    /// Reloads the project's status and snapshot list in the background.
+    pub(crate) fn refresh_project(&mut self) {
+        self.run_query(Query::Refresh, "Reloading project", |engine, root, _| {
+            Ok(Job::Refreshed(Box::new(Project::load(engine, root)?)))
+        });
     }
 
     /// Forgets everything derived from the previous snapshot.
     fn reset_views(&mut self) {
-        for (_, id) in self.queries.drain() {
-            self.tasks.cancel(id);
+        // A comparison names its revisions explicitly; let it finish.
+        let keep = [Query::Diff, Query::FlowDiff];
+        let running: Vec<(Query, TaskId)> = self.queries.drain().collect();
+        for (kind, id) in running {
+            if keep.contains(&kind) {
+                self.queries.insert(kind, id);
+            } else {
+                self.tasks.cancel(id);
+            }
         }
         let search_text = std::mem::take(&mut self.search.text);
         let architecture = std::mem::take(&mut self.architecture);
@@ -335,7 +461,13 @@ impl App {
         }
         self.symbols = SymbolsState::default();
         // Keep where the user was in the graph; reload its content.
+        let marks = Arc::clone(&architecture.canvas.marks);
         self.architecture = architecture.reloaded();
+        self.architecture.canvas.marks = marks;
+        self.history = HistoryState::default();
+        self.flow = std::mem::take(&mut self.flow).reloaded();
+        self.impact = std::mem::take(&mut self.impact).reloaded();
+        self.context = std::mem::take(&mut self.context).reloaded();
         let code_path = self.code.path.take();
         let (line, end_line) = (self.code.line, self.code.end_line);
         self.code = CodeState::default();
@@ -432,6 +564,12 @@ impl App {
         self.symbols = SymbolsState::default();
         self.architecture = ArchitectureState::default();
         self.code = CodeState::default();
+        self.compare = CompareState::default();
+        self.history = HistoryState::default();
+        self.changes = ChangesState::default();
+        self.flow = FlowState::default();
+        self.impact = ImpactState::default();
+        self.context = ContextState::default();
     }
 
     /// Asks for a folder with the system dialog, off the interface thread.
@@ -496,7 +634,11 @@ impl App {
                     View::Symbols => self.symbols_view(ui),
                     View::Architecture => self.architecture_view(ui),
                     View::Code => self.code_view(ui),
-                    View::Snapshots => self.snapshots(ui),
+                    View::Changes => self.changes_view(ui),
+                    View::History => self.history_view(ui),
+                    View::Flow => self.flow_view(ui),
+                    View::Impact => self.impact_view(ui),
+                    View::Context => self.context_view(ui),
                 },
             }
         });
@@ -564,13 +706,49 @@ impl App {
                         self.code.set(file);
                     }
                 }
+                Ok(Job::Refreshed(project)) => {
+                    let mut project = *project;
+                    if let Some(current) = &self.project {
+                        project.last_report = current.last_report.clone();
+                    }
+                    let notice = self.notice.take();
+                    self.apply_project(project, None);
+                    self.notice = notice;
+                }
+                Ok(Job::Commits(commits)) => self.history.set_commits(commits),
+                Ok(Job::Lineage(entity, report)) => {
+                    if self.history.lineage_for == Some(entity) {
+                        self.history.lineage = Some(report);
+                    }
+                }
+                Ok(Job::Diff(report)) => self.apply_diff(report),
+                Ok(Job::Flow(key, report)) => {
+                    if self.flow.key.as_ref() == Some(&key) {
+                        self.flow.report = Some(report);
+                    }
+                }
+                Ok(Job::FlowDiff(key, report)) => {
+                    if self.flow.diff_key.as_ref() == Some(&key) {
+                        self.flow.diff = Some(report);
+                    }
+                }
+                Ok(Job::Impact(key, report)) => {
+                    if self.impact.key.as_ref() == Some(&key) {
+                        self.impact.report = Some(report);
+                    }
+                }
+                Ok(Job::Context(key, bundle)) => {
+                    if self.context.key.as_ref() == Some(&key) {
+                        self.context.bundle = Some(bundle);
+                    }
+                }
                 Ok(Job::Project { .. }) | Err(TaskState::Cancelled) => {}
                 Err(TaskState::Failed(message)) => {
-                    if kind == Query::Graph {
-                        self.architecture.requested = None;
-                    }
-                    if kind == Query::Source {
-                        self.code.path = None;
+                    match kind {
+                        Query::Graph => self.architecture.requested = None,
+                        Query::Source => self.code.path = None,
+                        Query::Commits => self.history.set_commits(Arc::new(Vec::new())),
+                        _ => {}
                     }
                     self.error(message);
                 }
@@ -853,7 +1031,7 @@ impl App {
         egui::ScrollArea::vertical()
             .auto_shrink(false)
             .show(ui, |ui| {
-                if self.view == View::Snapshots && self.selected_snapshot.is_some() {
+                if self.view == View::History && self.selected_snapshot.is_some() {
                     self.snapshot_inspector(ui);
                 } else if self.view == View::Architecture
                     && self.architecture.canvas.selected.is_some()
@@ -924,6 +1102,30 @@ impl App {
                     ui.ctx().copy_text(location);
                 }
             });
+        }
+        let mut go = None;
+        ui.horizontal_wrapped(|ui| {
+            if selection.symbol().is_some() {
+                if ui.button("Flow").clicked() {
+                    go = Some(View::Flow);
+                }
+                if ui.button("History").clicked() {
+                    go = Some(View::History);
+                }
+            }
+            if selection.target().is_some() {
+                if ui.button("Impact").clicked() {
+                    go = Some(View::Impact);
+                }
+                if ui.button("AI context").clicked() {
+                    go = Some(View::Context);
+                }
+            }
+        });
+        match (go, selection.symbol()) {
+            (Some(View::History), Some(entity)) => self.show_history(entity),
+            (Some(view), _) => self.view = view,
+            (None, _) => {}
         }
     }
 
@@ -1193,51 +1395,6 @@ impl App {
         if index {
             self.index_project();
         }
-    }
-
-    fn snapshots(&mut self, ui: &mut egui::Ui) {
-        let Some(project) = &self.project else {
-            return;
-        };
-        ui.heading("Snapshots");
-        ui.add_space(4.0);
-        if project.snapshots.is_empty() {
-            ui.label("No snapshots yet. Index the project to create one.");
-            return;
-        }
-        let now = display::now_ms();
-        let mut selected = self.selected_snapshot;
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            egui::Grid::new("snapshot-list")
-                .num_columns(5)
-                .striped(true)
-                .show(ui, |ui| {
-                    ui.strong("Id");
-                    ui.strong("Kind");
-                    ui.strong("Commit");
-                    ui.strong("Created");
-                    ui.strong("Flags");
-                    ui.end_row();
-                    for entry in &project.snapshots {
-                        let response = ui
-                            .selectable_label(selected == Some(entry.id), format!("#{}", entry.id));
-                        if response.clicked() {
-                            selected = Some(entry.id);
-                        }
-                        ui.label(&entry.kind);
-                        ui.monospace(
-                            entry
-                                .git_commit
-                                .as_deref()
-                                .map_or("", display::short_commit),
-                        );
-                        ui.label(display::age(entry.created_at, now));
-                        ui.label(flags(entry));
-                        ui.end_row();
-                    }
-                });
-        });
-        self.selected_snapshot = selected;
     }
 
     fn task_bar(&mut self, ui: &mut egui::Ui) {
@@ -1546,7 +1703,7 @@ fn yes_no(value: bool) -> &'static str {
     if value { "yes" } else { "no" }
 }
 
-fn flags(entry: &SnapshotEntry) -> String {
+pub(crate) fn flags(entry: &SnapshotEntry) -> String {
     let mut flags = Vec::new();
     if entry.pinned {
         flags.push("pinned");

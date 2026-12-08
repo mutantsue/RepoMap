@@ -260,6 +260,59 @@ pub struct CanvasState {
     pub filter: String,
     /// Hide edges whose every underlying relationship is a candidate.
     pub hide_candidates: bool,
+    /// Change marks by node id, from a comparison shown on the graph.
+    pub marks: Arc<HashMap<String, ChangeMark>>,
+}
+
+/// How a graph node changed in the comparison shown on the canvas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangeMark {
+    /// Only in the target revision.
+    Added,
+    /// Only in the base revision.
+    Removed,
+    /// Changed, renamed, moved, or contains changes.
+    Changed,
+}
+
+impl ChangeMark {
+    /// Every mark, in legend order.
+    pub const ALL: [Self; 3] = [Self::Added, Self::Removed, Self::Changed];
+
+    /// One-character badge, readable without colour.
+    pub fn badge(self) -> &'static str {
+        match self {
+            Self::Added => "+",
+            Self::Removed => "-",
+            Self::Changed => "~",
+        }
+    }
+
+    /// Legend text.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Added => "added",
+            Self::Removed => "removed",
+            Self::Changed => "changed",
+        }
+    }
+
+    /// Colour for the current theme.
+    pub fn color(self, dark: bool) -> Color32 {
+        match (self, dark) {
+            (Self::Added, false) => Color32::from_rgb(26, 127, 55),
+            (Self::Added, true) => Color32::from_rgb(87, 201, 120),
+            (Self::Removed, false) => Color32::from_rgb(207, 34, 46),
+            (Self::Removed, true) => Color32::from_rgb(248, 113, 113),
+            (Self::Changed, false) => Color32::from_rgb(176, 108, 0),
+            (Self::Changed, true) => Color32::from_rgb(240, 180, 60),
+        }
+    }
+
+    /// Combines two marks for the same node.
+    pub fn merge(self, other: Self) -> Self {
+        if self == other { self } else { Self::Changed }
+    }
 }
 
 /// What happened on the canvas this frame.
@@ -435,8 +488,11 @@ pub fn show(ui: &mut egui::Ui, model: &Arc<GraphModel>, state: &mut CanvasState)
             painter.circle_filled(screen.center(), 3.0, fill);
             continue;
         }
+        let mark = state.marks.get(&node.id).copied();
         let stroke = if selected {
             Stroke::new(2.5, visuals.selection.stroke.color)
+        } else if let Some(mark) = mark {
+            Stroke::new(2.5, mark.color(dark))
         } else if hovered {
             Stroke::new(1.5, visuals.widgets.hovered.fg_stroke.color)
         } else {
@@ -449,6 +505,17 @@ pub fn show(ui: &mut egui::Ui, model: &Arc<GraphModel>, state: &mut CanvasState)
             stroke,
             StrokeKind::Inside,
         );
+        if let Some(mark) = mark {
+            let badge = Rect::from_center_size(screen.right_top(), vec2(16.0, 16.0));
+            painter.circle_filled(badge.center(), 8.0, mark.color(dark));
+            painter.text(
+                badge.center(),
+                Align2::CENTER_CENTER,
+                mark.badge(),
+                FontId::monospace(12.0),
+                Color32::WHITE,
+            );
+        }
         if detail == Detail::Full || selected || hovered {
             painter.text(
                 screen.center(),
@@ -459,7 +526,7 @@ pub fn show(ui: &mut egui::Ui, model: &Arc<GraphModel>, state: &mut CanvasState)
             );
         }
     }
-    legend(&painter, rect, dark, &visuals);
+    legend(&painter, rect, dark, &visuals, !state.marks.is_empty());
     if let Some(index) = pointer_node {
         let node = &model.view.nodes[index];
         response.on_hover_text_at_pointer(format!(
@@ -577,10 +644,11 @@ fn node_fill(kind: &str, dark: bool) -> Color32 {
     if dark { night } else { light }
 }
 
-fn legend(painter: &egui::Painter, rect: Rect, dark: bool, visuals: &egui::Visuals) {
+fn legend(painter: &egui::Painter, rect: Rect, dark: bool, visuals: &egui::Visuals, marks: bool) {
     let font = FontId::proportional(11.0);
     let line = 15.0;
-    let height = line * (LEGEND.len() + 1) as f32 + 10.0;
+    let rows = LEGEND.len() + 1 + if marks { ChangeMark::ALL.len() } else { 0 };
+    let height = line * rows as f32 + 10.0;
     let frame = Rect::from_min_size(
         pos2(rect.min.x + 8.0, rect.max.y - height - 8.0),
         vec2(170.0, height),
@@ -619,9 +687,30 @@ fn legend(painter: &egui::Painter, rect: Rect, dark: bool, visuals: &egui::Visua
         pos2(x + 30.0, y),
         Align2::LEFT_CENTER,
         "candidates only",
-        font,
+        font.clone(),
         visuals.text_color(),
     );
+    if !marks {
+        return;
+    }
+    for mark in ChangeMark::ALL {
+        y += line;
+        painter.circle_filled(pos2(x + 11.0, y), 6.0, mark.color(dark));
+        painter.text(
+            pos2(x + 11.0, y),
+            Align2::CENTER_CENTER,
+            mark.badge(),
+            FontId::monospace(10.0),
+            Color32::WHITE,
+        );
+        painter.text(
+            pos2(x + 30.0, y),
+            Align2::LEFT_CENTER,
+            format!("node {}", mark.label()),
+            font.clone(),
+            visuals.text_color(),
+        );
+    }
 }
 
 #[cfg(test)]
@@ -637,6 +726,7 @@ mod tests {
             files: 1,
             symbols: 2,
             symbol_kind: None,
+            entity: None,
             line: None,
         }
     }

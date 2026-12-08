@@ -299,6 +299,52 @@ pub fn diff(
     Ok(DiffReport { root, diffs })
 }
 
+/// A Git commit and the snapshot that analyzed it, if any.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CommitEntry {
+    /// Full object id.
+    pub oid: String,
+    /// Parent ids, first parent first.
+    pub parents: Vec<String>,
+    /// First line of the message.
+    pub summary: String,
+    /// Committer time, seconds since the epoch.
+    pub time: i64,
+    /// Snapshot of this commit, when analyzed.
+    pub snapshot: Option<i64>,
+}
+
+/// Commits reachable from `HEAD`, newest first, at most `limit`. Empty when
+/// the project is not in a Git work tree or has no commits yet.
+pub fn commits(dirs: &AppDirs, root: &Path, limit: usize) -> Result<Vec<CommitEntry>> {
+    let root = project::resolve_root(root)?;
+    let Some(git) = GitRepo::discover(&root)? else {
+        return Ok(Vec::new());
+    };
+    if git.head()?.is_none() {
+        return Ok(Vec::new());
+    }
+    let log = git
+        .log("HEAD", limit)
+        .map_err(|e| Error::Usage(e.to_string()))?;
+    let conn = reader(dirs, &root).ok();
+    log.into_iter()
+        .map(|commit| {
+            let snapshot = match &conn {
+                Some(conn) => commit_snapshot(conn, &commit.oid)?.map(SnapshotId::get),
+                None => None,
+            };
+            Ok(CommitEntry {
+                oid: commit.oid,
+                parents: commit.parents,
+                summary: commit.summary,
+                time: commit.time,
+                snapshot,
+            })
+        })
+        .collect()
+}
+
 /// A state of a symbol in one snapshot where it differs from the first
 /// parent.
 #[derive(Debug, Clone, Serialize)]

@@ -15,7 +15,7 @@ use rayon::prelude::*;
 use repomap_analysis::resolve::{self, Dependency, NodeKey, ResolvedGraph, Target};
 use repomap_analysis::{Layout, ParsedFile, extractor, parse_file};
 use repomap_core::hash::Hasher;
-use repomap_core::scan::{FileEntry, Scanner};
+use repomap_core::scan::{FileEntry, REPOMAP_IGNORE_FILE, Scanner, TreeIgnores};
 use repomap_core::source::SourceText;
 use repomap_core::{
     AnalysisLevel, AppDirs, CancellationToken, Config, ContentHash, Diagnostic, EntityKind,
@@ -461,8 +461,21 @@ pub fn run_source(
                 root: root.clone(),
                 ..Default::default()
             };
-            for (path, id) in git.files(&target.commit.oid)? {
+            let files = git.files(&target.commit.oid)?;
+            // `.repomapignore` files of the commit itself, so a commit and
+            // its checkout skip the same files.
+            let mut rules = Vec::new();
+            for (path, id) in &files {
+                if path.file_name() == Some(REPOMAP_IGNORE_FILE.as_ref()) {
+                    rules.push((path.clone(), git.blob(*id)?));
+                }
+            }
+            let ignores = TreeIgnores::new(rules.iter().map(|(p, b)| (p.as_path(), b.as_slice())));
+            for (path, id) in files {
                 cancel.check()?;
+                if ignores.is_ignored(&path) {
+                    continue;
+                }
                 let bytes = git.blob(id)?;
                 match scanner.check_blob(&path, &bytes) {
                     Ok(entry) => {

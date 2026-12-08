@@ -33,7 +33,7 @@ use rusqlite::Connection;
 use serde::Serialize;
 
 pub use browse::{FileOutline, OutlineEntry, OutlineReport, SourceFile, SourceStatus};
-pub use changes::{DiffReport, DiffRequest, HistoryReport, SnapshotRef};
+pub use changes::{CommitEntry, DiffReport, DiffRequest, HistoryReport, SnapshotRef};
 pub use context::{ContextBundle, ContextRequest};
 pub use cycles::{CyclesReport, CyclesRequest};
 pub use error::{Error, ErrorKind, Result};
@@ -41,6 +41,9 @@ pub use flow::{FlowDiffReport, FlowDiffRequest, FlowReport, PathsReport};
 pub use graph::{GraphLevel, GraphRequest, GraphView};
 pub use impact::{ImpactReport, ImpactRequest};
 pub use index::{IncrementalStats, IndexMode, IndexReport, Progress};
+pub use repomap_history::diff::{
+    Change, Counts, EdgeChange, FileChange, SnapshotDiff, SourceState, SymbolChange,
+};
 pub use retention::{GcOutcome, PinOutcome};
 pub use search::{CodeSearchReport, SearchReport, SearchRequest};
 pub use target::{EntityRef, Target};
@@ -205,6 +208,12 @@ impl Engine {
         cancel: &CancellationToken,
     ) -> Result<DiffReport> {
         changes::diff(&self.dirs, root, config, request, cancel)
+    }
+
+    /// Git commits reachable from `HEAD`, newest first, with the snapshot
+    /// that analyzed each one.
+    pub fn commits(&self, root: &Path, limit: usize) -> Result<Vec<CommitEntry>> {
+        changes::commits(&self.dirs, root, limit)
     }
 
     /// The history of a symbol: its states, names, files, and lineage.

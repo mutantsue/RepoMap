@@ -91,7 +91,10 @@ orchestration ([ADR-0002](adr/0002-cargo-workspace-layout.md)).
    secret patterns are skipped with a diagnostic. Symlinks are not followed
    unless configured; followed links must stay inside the root and must not
    form cycles. Every `FileEntry` carries the raw `PathBuf`, size, mtime, and
-   (lazily) a BLAKE3 content hash.
+   (lazily) a BLAKE3 content hash. A past commit analyzed from Git objects
+   applies the `.repomapignore` files of that commit's own tree (Git ignore
+   files do not apply to tracked files), so a commit and its checkout cover
+   the same files.
 2. **Parse.** A bounded pool parses files in parallel. Each extractor returns
    declarations, references, imports/exports, and syntax errors. Partial parse
    errors produce diagnostics, not failures. Parse results are streamed; the
@@ -186,6 +189,21 @@ same `Engine` as the CLI:
 - **Code view.** Shows a file only when its content still matches the
   analyzed snapshot (`Engine::source`), so highlighted line ranges are always
   the analyzed ones. Rows are virtualized.
+- **Revisions.** History keeps Git commits (`Engine::commits`, the first 200
+  reachable from `HEAD`, laid out in lanes) apart from local snapshots; any
+  commit, `snap:<id>`, or `WORKTREE` can be the base or target of a
+  comparison. Comparisons and flow diffs may analyze commits from Git
+  objects, so they run as visible, cancellable tasks and survive a snapshot
+  change; the project is reloaded afterwards to list new snapshots.
+- **Linked views.** The selection carries the entity id, so Flow, Impact,
+  History lineage, and AI Context query by `id:<n>` rather than by name. A
+  comparison can mark the graph: changed files and symbols by id, and the
+  modules and packages that contain them, each with a colour and a `+ - ~`
+  badge so the meaning never depends on colour alone. Flow comparisons use
+  the same marks plus `?` for candidate calls and `^` for revisits.
+- **AI context.** The view previews a bundle (sections, reasons, token
+  estimates, omissions) without reading source, and builds and renders it
+  only on request; redactions are reported before copying.
 - **Testing.** The interface is exercised headlessly with
   `egui::Context::run_ui` against temporary data directories.
 

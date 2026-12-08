@@ -475,3 +475,50 @@ fn at16_pinned_snapshots_survive_retention() {
         .diff;
     assert_eq!(d.symbol_counts.changed, 1);
 }
+
+#[test]
+fn commits_list_the_git_dag_with_analyzed_snapshots() {
+    let mut p = base();
+    assert!(
+        p.engine.commits(p.root(), 10).unwrap().is_empty(),
+        "no Git yet"
+    );
+    p.git(&["init", "-q"]);
+    assert!(
+        p.engine.commits(p.root(), 10).unwrap().is_empty(),
+        "no commits yet"
+    );
+    p.git(&["add", "."]);
+    p.git(&["commit", "-q", "-m", "first"]);
+    p.write("other.py", "def unrelated():\n    return 43\n");
+    p.git(&["commit", "-q", "-am", "second"]);
+    p.index();
+    let commits = p.engine.commits(p.root(), 10).unwrap();
+    let summaries: Vec<_> = commits.iter().map(|c| c.summary.as_str()).collect();
+    assert_eq!(summaries, ["second", "first"]);
+    assert_eq!(commits[0].parents, [commits[1].oid.clone()]);
+    assert!(commits[1].parents.is_empty());
+    assert!(commits[0].snapshot.is_some(), "HEAD was analyzed");
+    assert!(commits[1].snapshot.is_none(), "older commit not analyzed");
+    assert_eq!(p.engine.commits(p.root(), 1).unwrap().len(), 1);
+}
+
+#[test]
+fn commits_honour_their_own_repomapignore_files() {
+    let mut p = base();
+    p.write("fixtures/.repomapignore", "internal.py\n");
+    p.write("fixtures/internal.py", "def hidden():\n    return 1\n");
+    p.write("fixtures/public.py", "def shown():\n    return 2\n");
+    p.git(&["init", "-q"]);
+    p.git(&["add", "."]);
+    p.git(&["commit", "-q", "-m", "first"]);
+    // A dirty working tree makes HEAD come from Git objects; only the edited
+    // file may differ, never the ignored one.
+    p.write("fixtures/public.py", "def shown():\n    return 3\n");
+    let report = p.diff(Some("HEAD"), Some("WORKTREE"));
+    let entry = &report.diffs[0];
+    assert!(entry.from.analyzed_now, "HEAD read from Git objects");
+    assert_eq!(entry.to.kind, SnapshotKind::Worktree);
+    let paths: Vec<_> = entry.diff.files.iter().map(|f| f.path.as_path()).collect();
+    assert_eq!(paths, [Path::new("fixtures/public.py")]);
+}

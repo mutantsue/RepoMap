@@ -65,6 +65,9 @@ pub struct GraphNode {
     /// First line of the declaration (symbol nodes).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<u32>,
+    /// Entity id of the declaration (symbol nodes), stable across snapshots.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entity: Option<i64>,
 }
 
 /// An aggregated edge.
@@ -152,6 +155,7 @@ pub fn build(snapshot: SnapshotId, graph: &SnapshotGraph, request: &GraphRequest
                 .span
                 .filter(|_| symbol_node)
                 .map(|span| span.start_line),
+            entity: symbol_node.then(|| entity.id.get()),
         });
         match entity.kind {
             EntityKind::File => node.files += 1,
@@ -193,6 +197,7 @@ pub fn build(snapshot: SnapshotId, graph: &SnapshotGraph, request: &GraphRequest
                             symbols: 0,
                             symbol_kind: None,
                             line: None,
+                            entity: None,
                         });
                         id
                     } else {

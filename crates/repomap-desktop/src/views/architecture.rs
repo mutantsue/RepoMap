@@ -202,6 +202,7 @@ pub fn node_selection(node: &repomap_engine::graph::GraphNode) -> Selection {
             line: node.line,
             end_line: None,
             qualified_name: Some(symbol.to_owned()),
+            entity: node.entity,
         },
         None => Selection {
             kind: node.kind.to_owned(),
@@ -210,6 +211,7 @@ pub fn node_selection(node: &repomap_engine::graph::GraphNode) -> Selection {
             line: None,
             end_line: None,
             qualified_name: None,
+            entity: None,
         },
     }
 }

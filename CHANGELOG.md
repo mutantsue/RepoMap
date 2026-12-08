@@ -117,3 +117,9 @@ explicitly.
   relationship filters, and drill-down; analyzed source with highlighted
   ranges. Engine: `graph --level symbol`, `Engine::outline`, and
   `Engine::source`.
+- Desktop History, Changes, Flow, Impact, and AI Context views: Git commit
+  graph next to local snapshots, base/target selection, symbol lineage,
+  revision comparison with changes marked on the architecture graph, flow
+  tracing and flow diff with change colours, icons, and a legend, impact with
+  evidence, and context preview, build, and copy. Analyzing a past commit from
+  Git objects now applies that commit's own `.repomapignore` files.

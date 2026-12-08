@@ -26,6 +26,7 @@ use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
+use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use ignore::{WalkBuilder, WalkState};
 use serde::Serialize;
 
@@ -336,7 +337,9 @@ impl Scanner {
 
     /// Applies the scan rules to a file that is not read from the file
     /// system, such as a blob of a past Git commit. `rel` is relative to the
-    /// root. Ignore files do not apply: committed files are analyzed unless
+    /// root. Git ignore files do not apply (committed files are tracked);
+    /// `.repomapignore` files of the same tree apply through
+    /// [`TreeIgnores`]. Committed files are analyzed unless ignored that way,
     /// excluded, secret, too large, or binary.
     pub fn check_blob(
         &self,
@@ -611,8 +614,80 @@ fn glob(pattern: &str) -> Result<globset::Glob> {
         .map_err(|e| Error::ConfigInvalid(vec![format!("invalid glob `{pattern}`: {e}")]))
 }
 
+/// `.repomapignore` rules of a tree that is not on disk, such as a Git
+/// commit, so that analyzing a commit skips the same files as scanning its
+/// checkout. A deeper ignore file takes precedence over a shallower one, and
+/// `!pattern` re-includes, as with Git ignore files.
+#[derive(Debug, Default)]
+pub struct TreeIgnores {
+    /// Matchers with the directory they apply to, deepest first.
+    matchers: Vec<(PathBuf, Gitignore)>,
+}
+
+impl TreeIgnores {
+    /// Builds the rules from `(path, contents)` of every `.repomapignore` in
+    /// the tree; paths are relative to the root. Lines that do not parse are
+    /// skipped, as the checkout scanner does.
+    pub fn new<'a>(files: impl IntoIterator<Item = (&'a Path, &'a [u8])>) -> Self {
+        let mut matchers: Vec<(PathBuf, Gitignore)> = files
+            .into_iter()
+            .filter(|(path, _)| path.file_name() == Some(REPOMAP_IGNORE_FILE.as_ref()))
+            .filter_map(|(path, bytes)| {
+                let dir = path.parent().unwrap_or(Path::new("")).to_path_buf();
+                let mut builder = GitignoreBuilder::new(&dir);
+                for line in String::from_utf8_lossy(bytes).lines() {
+                    let _ = builder.add_line(None, line);
+                }
+                Some((dir, builder.build().ok()?))
+            })
+            .collect();
+        matchers.sort_by_key(|(dir, _)| std::cmp::Reverse(dir.components().count()));
+        Self { matchers }
+    }
+
+    /// Returns true when no rules were found.
+    pub fn is_empty(&self) -> bool {
+        self.matchers.is_empty()
+    }
+
+    /// Returns true when `rel` (a file, relative to the root) is ignored.
+    pub fn is_ignored(&self, rel: &Path) -> bool {
+        for (dir, matcher) in &self.matchers {
+            if !rel.starts_with(dir) {
+                continue;
+            }
+            match matcher.matched_path_or_any_parents(rel, false) {
+                ignore::Match::Ignore(_) => return true,
+                ignore::Match::Whitelist(_) => return false,
+                ignore::Match::None => {}
+            }
+        }
+        false
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tree_ignores_follow_nesting_and_negation() {
+        let root_rules: &[u8] = b"*.log\n!keep.log\n";
+        let nested_rules: &[u8] = b"internal.md\nbuild/\n";
+        let ignores = TreeIgnores::new([
+            (Path::new(".repomapignore"), root_rules),
+            (Path::new("fixtures/basic/.repomapignore"), nested_rules),
+            (Path::new("src/lib.rs"), b"fn main() {}".as_slice()),
+        ]);
+        assert!(!ignores.is_empty());
+        assert!(ignores.is_ignored(Path::new("debug.log")));
+        assert!(ignores.is_ignored(Path::new("deep/dir/trace.log")));
+        assert!(!ignores.is_ignored(Path::new("keep.log")));
+        assert!(ignores.is_ignored(Path::new("fixtures/basic/internal.md")));
+        assert!(ignores.is_ignored(Path::new("fixtures/basic/build/out.js")));
+        assert!(!ignores.is_ignored(Path::new("internal.md")));
+        assert!(!ignores.is_ignored(Path::new("src/lib.rs")));
+        assert!(TreeIgnores::new([]).is_empty());
+    }
+
     use super::*;
     use std::fs;
 

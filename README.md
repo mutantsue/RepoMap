@@ -55,16 +55,16 @@ code modification, being an IDE, or presenting static analysis as runtime tracin
 | Desktop shell: open folder, recent projects, background tasks with progress and cancel, light/dark, scaling, keyboard navigation | — | all views | available |
 | Symbol and dependency index (Rust, Python, JavaScript, TypeScript) | `index`, `graph` | Symbols, Architecture, Code | available |
 | Hierarchical architecture graph (package → module → file → symbol), lazy, capped, filterable | `graph --level` | Architecture | available |
-| Snapshot DAG: Git commits (incl. merges), worktree state, local snapshots, past commits on demand | `index [--rev]`, `snapshot list` | History | available (CLI) |
-| Retention: pinning, age/count/size limits, reconstructible garbage collection | `snapshot pin\|unpin\|gc` | History | available (CLI) |
-| Incremental re-analysis (parse cache, dependency-driven re-resolution) | `update` | background | available (CLI) |
-| Symbol lineage (renames, moves, splits, merges, Git rename evidence) | `index` | History | available (CLI) |
-| File / symbol / edge diff, symbol history | `diff`, `history` | Changes | available (CLI) |
-| Impact analysis with evidence paths and related tests | `impact` | Impact | available (CLI) |
+| Snapshot DAG: Git commits (incl. merges), worktree state, local snapshots, past commits on demand | `index [--rev]`, `snapshot list` | History | available |
+| Retention: pinning, age/count/size limits, reconstructible garbage collection | `snapshot pin\|unpin\|gc` | History (pinning) | available |
+| Incremental re-analysis (parse cache, dependency-driven re-resolution) | `update` | `F5` | available |
+| Symbol lineage (renames, moves, splits, merges, Git rename evidence) | `index` | History | available |
+| File / symbol / edge diff, symbol history, changes marked on the graph | `diff`, `history` | Changes, History, Architecture | available |
+| Impact analysis with evidence paths and related tests | `impact` | Impact | available |
 | Cycle detection (SCC) | `cycles` | Dependencies | available (CLI) |
-| Static flow tracing, path search, and flow diff | `flow`, `flow-diff` | Flow | available (CLI) |
+| Static flow tracing, path search, and flow diff | `flow`, `flow-diff` | Flow (trace and diff) | available |
 | Search: names, paths, camel-case words, and code text | `search` | Search | available |
-| AI context builder (ranked, budgeted, secret-redacted, previewable) | `context` | AI Context | available (CLI) |
+| AI context builder (ranked, budgeted, secret-redacted, previewable) | `context` | AI Context | available |
 | File watching | `watch` | background | planned (v0.6) |
 | Code health metrics and Git hotspots | `metrics` | Code Health, Git | planned (v0.6) |
 | Export (Markdown, JSON, Mermaid, CSV, DOT, GraphML) | `export` | Export | planned (v0.6) |
@@ -162,7 +162,8 @@ into a navigator, the main view, an inspector (`Ctrl+I`), and the task bar.
 |---|---|
 | `Ctrl+O` | Open folder |
 | `F5` | Index or update the project |
-| `Ctrl+1` … `Ctrl+6` | Overview, Search, Symbols, Architecture, Code, Snapshots |
+| `Ctrl+1` … `Ctrl+9` | Overview, Search, Symbols, Architecture, Code, Changes, History, Flow, Impact |
+| `Ctrl+Shift+A` | AI Context |
 | `Ctrl+F` | Search |
 | `Ctrl+I` | Show or hide the inspector |
 | `Ctrl+,` | Settings (theme, interface scale, recent projects) |
@@ -175,6 +176,18 @@ In the architecture graph, drag to pan and scroll to zoom; arrow keys move
 the selection, `Enter` (or a double click) drills into a node, `Backspace`
 goes back, and `F` fits the graph. In search results, `Up`/`Down` move and
 `Enter` opens the code.
+
+**History** shows the Git commit graph next to RepoMap's own snapshots: a
+commit shows `[#id]` once a snapshot analyzed it, and working-tree snapshots
+have no commit. Pick any commit, snapshot, or the working tree as **Base** and
+**Target** and press **Compare**; revisions without a snapshot are analyzed
+from Git objects in the background. **Changes** lists changed files, symbols,
+and relationships with `+ - ~ R M` badges, and **Show in graph** outlines the
+changed packages, modules, files, and symbols in the architecture graph.
+Selecting a symbol anywhere fills its lineage in History and drives **Flow**
+(callees or callers, optionally compared between Base and Target), **Impact**
+(with the evidence chain of every dependent on hover), and **AI Context**
+(preview the sections and their token cost, then **Build** and **Copy**).
 
 On macOS, `Cmd` replaces `Ctrl`. Settings are stored in `desktop.json` in the
 RepoMap configuration directory. Platform notes are in
