@@ -16,7 +16,8 @@ implemented are listed in the [roadmap](roadmap.md).
 | `repomap index <path>` | Full analysis; publishes a snapshot. | v0.2 |
 | `repomap graph <path> [--depth N] [--level file\|module\|package]` | Print a bounded dependency graph. | v0.2 |
 | `repomap snapshot list <path>` | List snapshots (DAG, kind, status, pinned). | v0.2 |
-| `repomap snapshot pin\|unpin <path> <id>` | Protect a snapshot from retention. | v0.3 |
+| `repomap snapshot pin\|unpin <path> <id>` | Protect a snapshot from retention. | v0.3 (available) |
+| `repomap snapshot gc <path> [--dry-run]` | Apply the retention policy now. | v0.3 (available) |
 | `repomap update <path>` | Incremental analysis of changes since the last snapshot. | v0.3 (available) |
 | `repomap diff <path> --from <rev> --to <rev>` | File, symbol, and edge diff between snapshots. | v0.3 |
 | `repomap history <path> --symbol <name\|id>` | Lineage, past names/locations, and commits for a symbol. | v0.3 |
@@ -95,6 +96,25 @@ result is marked `truncated`, and the exit code is 3.
 Lists complete snapshots, newest first, with kind, status, parents, and flags
 (`P` pinned, `C` has a checkpoint, `D` analyzed on demand from Git objects).
 `--all` includes staging, failed, and cancelled snapshots.
+
+### `snapshot pin`, `snapshot unpin`
+
+`snapshot pin <path> snap:<id>` protects a snapshot from retention and gives
+it a checkpoint, so it stays cheap to reconstruct. `snapshot unpin` asks for
+confirmation; without a terminal it needs `--yes`.
+
+### `snapshot gc`
+
+Retention also runs after every `index` and `update`; `snapshot gc` applies
+it on demand. A snapshot is kept when it was created within
+`history.retention_days`, is among the newest `history.max_local_snapshots`,
+is pinned, or is current. If the database still exceeds
+`storage.max_cache_size_mb`, the oldest remaining unprotected snapshots go
+too. With `history.enabled = false`, only the current and pinned snapshots
+are kept. Removing a snapshot re-links its children to its parents (or
+gives them a checkpoint), so every remaining snapshot stays reconstructible.
+`--dry-run` performs the same work in a transaction that is rolled back and
+reports exactly what would happen. After removals the database is compacted.
 
 ### Revisions
 

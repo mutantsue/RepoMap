@@ -244,14 +244,20 @@ queries do not replay deltas.
 
 ## Retention and garbage collection
 
-- Defaults (candidates, confirmed by benchmarks): keep the last 30 days or 100
-  local snapshots, within a 4 GB cache budget.
-- Pinned snapshots are never removed without user confirmation (AT-16).
-- Removing a snapshot first ensures every remaining snapshot is still
-  reconstructible: if a removed snapshot was the only path to a checkpoint, a
-  new checkpoint is materialized for its nearest retained descendant.
-- Entity and edge versions no longer referenced by any delta or checkpoint
-  are deleted.
+- Defaults (candidates, confirmed by benchmarks): keep snapshots from the
+  last 30 days and the newest 100, within a 4 GB cache budget. Retention runs
+  after every published snapshot and on `snapshot gc`.
+- The current snapshot and pinned snapshots are never removed; unpinning
+  asks for confirmation (AT-16). Pinning materializes a checkpoint.
+- Removing a snapshot keeps every remaining snapshot reconstructible: each
+  child is re-linked to the removed snapshot's parents with a freshly
+  computed delta (merge parents are de-duplicated), and a child left without
+  parents receives a checkpoint.
+- Entity and edge versions no longer referenced by any delta, checkpoint, or
+  lineage link are deleted, then unreferenced edges and entities.
+- A new snapshot drops its first parent's checkpoint only when it becomes
+  current; commits analyzed on demand never take the current snapshot's
+  checkpoint away.
 - Past source text without Git objects is not stored by default
   (`history.retain_source = false`). When only metadata exists, diffs say
   "source not available" (AT-11).

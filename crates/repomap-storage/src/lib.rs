@@ -20,6 +20,7 @@ pub mod project;
 pub mod query;
 pub mod records;
 pub mod registry;
+pub mod retention;
 pub mod write;
 
 pub use db::SCHEMA_VERSION;
@@ -35,4 +36,5 @@ pub use records::{
     LineageRecord, NewSnapshot, RunKind, RunRecord, SnapshotContent, WorktreeState,
 };
 pub use registry::{ProjectRecord, Registry};
+pub use retention::{GcReport, RetentionPolicy};
 pub use write::{DeltaCounts, PublishOutcome, WriteOptions};

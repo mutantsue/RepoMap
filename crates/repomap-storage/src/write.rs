@@ -95,7 +95,7 @@ impl Writer {
         let tx = self.conn.transaction()?;
         let removed = tx.execute("DELETE FROM snapshots WHERE status <> 'complete'", [])?;
         if removed > 0 {
-            delete_orphans(&tx)?;
+            crate::retention::delete_orphans(&tx)?;
             crate::cache::prune_parsed(&tx)?;
         }
         tx.commit()?;
@@ -180,15 +180,6 @@ impl Writer {
                 Err(error)
             }
         }
-    }
-
-    /// Sets or clears a snapshot's pin.
-    pub fn set_pinned(&mut self, snapshot: SnapshotId, pinned: bool) -> Result<bool> {
-        let changed = self.conn.execute(
-            "UPDATE snapshots SET pinned = ?2 WHERE id = ?1 AND status = 'complete'",
-            params![snapshot.get(), pinned],
-        )?;
-        Ok(changed > 0)
     }
 }
 
@@ -600,7 +591,7 @@ fn write_staged(
     // The first parent is no longer current: drop its checkpoint unless it
     // is a root, pinned, or on the checkpoint interval.
     let mut checkpoint_dropped = None;
-    if let Some(parent) = snapshot.parents.first() {
+    if let Some(parent) = snapshot.parents.first().filter(|_| snapshot.checkout) {
         let (pinned, has_parents): (bool, bool) = tx.query_row(
             "SELECT pinned, EXISTS (SELECT 1 FROM snapshot_parents WHERE snapshot_id = ?1)
              FROM snapshots WHERE id = ?1",
@@ -810,35 +801,6 @@ fn rebuild_search(
     tx.execute(
         "UPDATE search_state SET generation = ?1, snapshot_id = ?2 WHERE id = 1",
         params![generation, snapshot],
-    )?;
-    Ok(())
-}
-
-/// Deletes versions, entities, and edges no snapshot references.
-fn delete_orphans(tx: &Transaction<'_>) -> Result<()> {
-    for kind in ["entity", "edge"] {
-        let table = if kind == "entity" {
-            "entity_versions"
-        } else {
-            "edge_versions"
-        };
-        tx.execute(
-            &format!(
-                "DELETE FROM {table} WHERE
-                   NOT EXISTS (SELECT 1 FROM snapshot_deltas d WHERE d.item_kind = '{kind}' AND d.version_id = {table}.id)
-                   AND NOT EXISTS (SELECT 1 FROM checkpoint_members c WHERE c.item_kind = '{kind}' AND c.version_id = {table}.id)"
-            ),
-            [],
-        )?;
-    }
-    tx.execute(
-        "DELETE FROM edges WHERE NOT EXISTS (SELECT 1 FROM edge_versions v WHERE v.edge_id = edges.id)",
-        [],
-    )?;
-    tx.execute(
-        "DELETE FROM entities WHERE NOT EXISTS (SELECT 1 FROM entity_versions v WHERE v.entity_id = entities.id)
-           AND NOT EXISTS (SELECT 1 FROM edges WHERE edges.src_entity_id = entities.id OR edges.dst_entity_id = entities.id)",
-        [],
     )?;
     Ok(())
 }

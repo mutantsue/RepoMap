@@ -54,6 +54,7 @@ code modification, being an IDE, or presenting static analysis as runtime tracin
 | Project status, environment check, cache removal | `info`, `doctor`, `cache clear` | — | available |
 | Symbol and dependency index (Rust, Python, JavaScript, TypeScript) | `index`, `graph` | Architecture | available (CLI) |
 | Snapshot DAG: Git commits (incl. merges), worktree state, local snapshots, past commits on demand | `index [--rev]`, `snapshot list` | History | available (CLI) |
+| Retention: pinning, age/count/size limits, reconstructible garbage collection | `snapshot pin\|unpin\|gc` | History | available (CLI) |
 | Incremental re-analysis (parse cache, dependency-driven re-resolution) | `update` | background | available (CLI) |
 | Symbol lineage (renames, moves, splits, merges, Git rename evidence) | `index` | History | available (CLI); `history` query in v0.3 |
 | File / symbol / edge diff | `diff` | Changes | planned (v0.3) |

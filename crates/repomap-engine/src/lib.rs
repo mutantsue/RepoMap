@@ -11,6 +11,7 @@ pub mod error;
 pub mod graph;
 pub mod index;
 pub mod project;
+pub mod retention;
 
 use std::path::{Path, PathBuf};
 
@@ -23,6 +24,7 @@ use serde::Serialize;
 pub use error::{Error, ErrorKind, Result};
 pub use graph::{GraphLevel, GraphRequest, GraphView};
 pub use index::{IncrementalStats, IndexMode, IndexReport, Progress};
+pub use retention::{GcOutcome, PinOutcome};
 
 /// One snapshot in a listing.
 #[derive(Debug, Clone, Serialize)]
@@ -173,6 +175,24 @@ impl Engine {
             cancel,
             progress,
         )
+    }
+
+    /// Pins (protects from retention) or unpins a snapshot.
+    pub fn set_pinned(&self, root: &Path, snapshot: i64, pinned: bool) -> Result<PinOutcome> {
+        retention::set_pinned(&self.dirs, root, snapshot, pinned)
+    }
+
+    /// Applies the configured retention policy (`history.retention_days`,
+    /// `history.max_local_snapshots`, `storage.max_cache_size_mb`). Pinned
+    /// snapshots and the current snapshot are never removed.
+    pub fn collect_garbage(
+        &self,
+        root: &Path,
+        config: &Config,
+        dry_run: bool,
+        cancel: &CancellationToken,
+    ) -> Result<GcOutcome> {
+        retention::collect(&self.dirs, root, config, dry_run, cancel)
     }
 
     /// Opens a read connection to an indexed project.

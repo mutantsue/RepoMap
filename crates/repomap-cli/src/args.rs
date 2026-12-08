@@ -132,6 +132,47 @@ pub struct GraphArgs {
 pub enum SnapshotCommand {
     /// List snapshots, newest first.
     List(SnapshotListArgs),
+    /// Protect a snapshot from retention.
+    Pin(SnapshotPinArgs),
+    /// Remove the protection from a snapshot (asks for confirmation).
+    Unpin(SnapshotPinArgs),
+    /// Apply the retention policy and remove old snapshots.
+    Gc(SnapshotGcArgs),
+}
+
+/// Parses `snap:<id>` or a bare id.
+fn snapshot_id(text: &str) -> Result<i64, String> {
+    let digits = text.strip_prefix("snap:").unwrap_or(text);
+    digits
+        .parse::<i64>()
+        .ok()
+        .filter(|id| *id > 0)
+        .ok_or_else(|| format!("expected a snapshot id like snap:12, got `{text}`"))
+}
+
+/// Arguments of `snapshot pin` and `snapshot unpin`.
+#[derive(Debug, Args)]
+pub struct SnapshotPinArgs {
+    /// Project root directory.
+    pub path: PathBuf,
+    /// Snapshot id (`snap:12` or `12`).
+    #[arg(value_parser = snapshot_id)]
+    pub snapshot: i64,
+    /// Do not ask for confirmation (required for `unpin` when stdin is not
+    /// a terminal).
+    #[arg(long)]
+    pub yes: bool,
+}
+
+/// Arguments of `snapshot gc`.
+#[derive(Debug, Args)]
+pub struct SnapshotGcArgs {
+    /// Project root directory.
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+    /// Report what would be removed without removing anything.
+    #[arg(long)]
+    pub dry_run: bool,
 }
 
 /// Arguments of `snapshot list`.

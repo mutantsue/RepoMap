@@ -401,3 +401,67 @@ fn index_records_git_state_and_analyzes_past_commits() {
         .assert()
         .code(2);
 }
+
+#[test]
+fn retention_pinning_and_gc() {
+    let env = Env::new();
+    let src = tempfile::tempdir().unwrap();
+    let root = src.path().join("project");
+    std::fs::create_dir_all(&root).unwrap();
+    let config = src.path().join("retention.toml");
+    std::fs::write(
+        &config,
+        "[history]\nretention_days = 0\nmax_local_snapshots = 2\n",
+    )
+    .unwrap();
+    let path = root.to_str().unwrap();
+    let config = config.to_str().unwrap();
+    let index = |i: usize| {
+        std::fs::write(root.join("a.py"), format!("def a():\n    return {i}\n")).unwrap();
+        env.json(&["index", path, "--config", config])
+    };
+    let first = index(1);
+    let first_id = first["data"]["snapshot"].as_i64().unwrap();
+    env.cmd()
+        .args(["snapshot", "pin", path, &format!("snap:{first_id}")])
+        .assert()
+        .success();
+    index(2);
+    index(3);
+    let fourth = index(4);
+    // snap:2 falls out of the newest two; snap:1 is pinned.
+    assert_eq!(fourth["data"]["retention_removed"], serde_json::json!([2]));
+
+    let list = env.json(&["snapshot", "list", path]);
+    let ids: Vec<i64> = list["data"]["snapshots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, [4, 3, 1]);
+
+    // Unpinning is confirmed; without a terminal it needs --yes.
+    env.cmd()
+        .args(["snapshot", "unpin", path, "1"])
+        .assert()
+        .code(2);
+    env.cmd()
+        .args(["snapshot", "unpin", path, "1", "--yes"])
+        .assert()
+        .success();
+    let preview = env.json(&["snapshot", "gc", path, "--config", config, "--dry-run"]);
+    assert_eq!(preview["data"]["dry_run"], true);
+    assert_eq!(preview["data"]["removed"], serde_json::json!([1]));
+    let gc = env.json(&["snapshot", "gc", path, "--config", config]);
+    assert_eq!(gc["data"]["removed"], serde_json::json!([1]));
+    assert_eq!(gc["data"]["compacted"], true);
+    env.cmd()
+        .args(["snapshot", "pin", path, "snap:99"])
+        .assert()
+        .code(2);
+    env.cmd()
+        .args(["snapshot", "pin", path, "snap:x"])
+        .assert()
+        .code(2);
+}

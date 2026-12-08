@@ -80,6 +80,15 @@ fn run(cli: &Cli, cancel: &CancellationToken) -> Result<u8> {
         Command::Snapshot(SnapshotCommand::List(args)) => {
             commands::snapshot::list(&engine, args, &mut out)
         }
+        Command::Snapshot(SnapshotCommand::Pin(args)) => {
+            commands::snapshot::pin(&engine, args, true, &mut out)
+        }
+        Command::Snapshot(SnapshotCommand::Unpin(args)) => {
+            commands::snapshot::pin(&engine, args, false, &mut out)
+        }
+        Command::Snapshot(SnapshotCommand::Gc(args)) => {
+            commands::snapshot::gc(&engine, args, &cli.global, cancel, &mut out)
+        }
     }
 }
 

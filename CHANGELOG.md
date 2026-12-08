@@ -75,3 +75,7 @@ explicitly.
   paths, a snapshot DAG that follows commit parents and merges, Git rename
   detection as lineage evidence, and `index --rev` to analyze past commits
   from Git objects.
+- Snapshot retention: `snapshot pin`, `unpin` (confirmed), and `gc [--dry-
+  run]` with age, count, and size limits; retention after every run; removed
+  snapshots re-link their children so every remaining snapshot stays
+  reconstructible; recovery from interrupted runs is covered by tests.

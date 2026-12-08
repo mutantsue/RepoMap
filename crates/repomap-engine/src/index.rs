@@ -124,6 +124,8 @@ pub struct IndexReport {
     pub edges: Changes,
     /// Resolution totals.
     pub resolution: ResolutionCounts,
+    /// Snapshots removed by retention after publishing.
+    pub retention_removed: Vec<i64>,
     /// Lineage links against the parent, by relation (`SAME` omitted).
     pub lineage: BTreeMap<String, usize>,
     /// Reuse details for `update` runs.
@@ -810,6 +812,14 @@ pub fn run_source(
         })
         .collect();
     repomap_storage::cache::put_parsed(&mut writer.conn, &fresh)?;
+    // Retention runs after every published snapshot; it is quick when there
+    // is nothing to remove and is not interrupted by cancellation, because
+    // the snapshot is already published.
+    let retention = writer.collect_garbage(
+        crate::retention::policy(config),
+        false,
+        &CancellationToken::new(),
+    )?;
 
     let mut languages = BTreeMap::new();
     for result in &results {
@@ -839,6 +849,7 @@ pub fn run_source(
         edges: outcome.edges.into(),
         resolution,
         lineage,
+        retention_removed: retention.removed,
         incremental: (mode == IndexMode::Incremental).then_some(stats),
         elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
     })
