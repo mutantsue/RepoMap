@@ -16,7 +16,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ planned
 |---|---|---|---|
 | M0 Foundation | 1–3 | Repository standards, workspace, CI | CI green on 3 OSes |
 | v0.1 | 4–7 | Core model, scanner, storage base, CLI | Fixture scan on 3 OSes |
-| v0.2 | 8–12 | Parsers, resolvers, versioned index, full pipeline | Graph queries + per-snapshot state |
+| v0.2 | 8–12 | Parsers, resolvers, versioned index, full pipeline | Graph queries + per-snapshot state ✅ |
 | v0.3 | 13–17 | Incremental, lineage, Git, reconstruction, diff | AT-01–07, 10–12, 16 |
 | v0.4 | 18–21 | Impact, cycles, flow, search, AI context | AT-08–09, context validation |
 | v0.5 | 22–24 | Native desktop app | Explore real local projects |
@@ -50,7 +50,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ planned
 | 9 | `feat(analysis): add Python, JavaScript, and TypeScript extractors` | Symbols, imports/exports (ESM, CJS literals, Python relative imports), call sites | FR-03 for all P0 languages | ✅ |
 | 10 | `feat(analysis): add module resolvers with evidence and confidence` | Rust module tree, Python packages, Node/TS resolution incl. `tsconfig` paths; resolution states, confidence grades, evidence; unresolved refs kept; resolution dependency records | FR-05 | ✅ |
 | 11 | `feat(storage): persist versioned entities and edges with deltas` | Entity/edge identity + versions, delta writer, checkpoint writer, staging validation, atomic snapshot publish, cancellation discards staging | Temporal persistence (PRD §6.1, §6.4) | ✅ |
-| 12 | `feat(engine): add full indexing pipeline and graph queries` | Engine project/task API, scan → parse (rayon, bounded channel) → resolve → single writer; progress + cancel; `index`, `graph`, `snapshot list` | **v0.2 gate** | ⬜ |
+| 12 | `feat(engine): add full indexing pipeline and graph queries` | Engine project/task API, scan → parse (rayon, bounded channel) → resolve → single writer; progress + cancel; `index`, `graph`, `snapshot list` | **v0.2 gate** | ✅ |
 
 ### v0.3 — Incremental, lineage, Git, diff
 

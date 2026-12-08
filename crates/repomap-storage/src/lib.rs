@@ -16,6 +16,7 @@ pub mod history;
 pub mod lock;
 pub mod paths;
 pub mod project;
+pub mod query;
 pub mod records;
 pub mod registry;
 pub mod write;
@@ -25,6 +26,7 @@ pub use error::{Error, Result};
 pub use history::{Members, SnapshotRow, current_snapshot, list_snapshots, members};
 pub use lock::WriterLock;
 pub use project::{ProjectStore, Writer};
+pub use query::{SnapshotGraph, StoredEdge, StoredEntity, load_graph};
 pub use records::{
     DependencyRecord, EdgeRecord, EdgeTarget, EntityRecord, FileStateRecord, InputKind,
     NewSnapshot, RunKind, RunRecord, SnapshotContent, WorktreeState,

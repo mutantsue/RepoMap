@@ -3,8 +3,11 @@
 
 pub mod cache;
 pub mod doctor;
+pub mod graph;
+pub mod index;
 pub mod info;
 pub mod scan;
+pub mod snapshot;
 
 use std::path::Path;
 

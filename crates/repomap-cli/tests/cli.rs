@@ -224,3 +224,117 @@ fn invalid_configuration_is_a_usage_error() {
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("network_access"));
 }
+
+#[test]
+fn index_publishes_snapshots_and_reuses_unchanged_versions() {
+    let env = Env::new();
+    let root = fixture("basic");
+    let root = root.to_str().unwrap();
+    let first = env.json(&["index", root]);
+    assert_eq!(first["command"], "index");
+    let data = &first["data"];
+    assert_eq!(data["files"], 9);
+    assert_eq!(data["parsed"], 7);
+    assert_eq!(data["snapshot"], 1);
+    assert!(data["entities"]["added"].as_u64().unwrap() > 9);
+    assert!(data["resolution"]["resolved"].as_u64().unwrap() > 0);
+
+    let second = env.json(&["index", root]);
+    let data = &second["data"];
+    assert_eq!(data["snapshot"], 2);
+    assert_eq!(data["parent"], 1);
+    assert_eq!(data["entities"]["added"], 0);
+    assert_eq!(data["edges"]["added"], 0);
+
+    let list = env.json(&["snapshot", "list", root]);
+    let snapshots = list["data"]["snapshots"].as_array().unwrap();
+    assert_eq!(snapshots.len(), 2);
+    assert_eq!(snapshots[0]["id"], 2);
+    assert_eq!(snapshots[0]["parents"], serde_json::json!([1]));
+    assert_eq!(snapshots[0]["status"], "complete");
+
+    let info = env.json(&["info", root]);
+    assert_eq!(info["data"]["snapshots"], 2);
+}
+
+#[test]
+fn graph_lifts_symbol_edges_to_files_and_modules() {
+    let env = Env::new();
+    let root = fixture("basic");
+    let root = root.to_str().unwrap();
+    env.json(&["index", root]);
+    let graph = env.json(&["graph", root]);
+    let edges = graph["data"]["edges"].as_array().unwrap();
+    let pairs: Vec<(String, String)> = edges
+        .iter()
+        .map(|e| {
+            (
+                e["source"].as_str().unwrap().to_owned(),
+                e["target"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert!(
+        pairs.contains(&("src/main.rs".into(), "src/auth.rs".into())),
+        "{pairs:?}"
+    );
+    assert!(
+        pairs.contains(&("app/api.py".into(), "app/service.py".into())),
+        "{pairs:?}"
+    );
+    assert!(
+        pairs.contains(&("web/index.ts".into(), "web/util.ts".into())),
+        "{pairs:?}"
+    );
+    assert_eq!(graph["truncated"], false);
+
+    let focused = env.json(&[
+        "graph", root, "--level", "module", "--focus", "web", "--depth", "1",
+    ]);
+    let nodes: Vec<&str> = focused["data"]["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(nodes, vec!["web"]);
+
+    let limited = env
+        .cmd()
+        .args(["graph", root, "--max-nodes", "2", "--format", "json"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        limited.status.code(),
+        Some(3),
+        "truncated results exit with 3"
+    );
+    let value: Value = serde_json::from_slice(&limited.stdout).unwrap();
+    assert_eq!(value["truncated"], true);
+    assert_eq!(value["data"]["nodes"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn graph_and_snapshots_require_an_index() {
+    let env = Env::new();
+    let root = fixture("basic");
+    for args in [vec!["graph"], vec!["snapshot", "list"]] {
+        let output = env.cmd().args(&args).arg(&root).output().unwrap();
+        assert_eq!(output.status.code(), Some(5), "{args:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("not been indexed"));
+    }
+}
+
+#[test]
+fn index_never_writes_into_the_project() {
+    let env = Env::new();
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("a.py"),
+        "def f():\n    g()\n\ndef g():\n    pass\n",
+    )
+    .unwrap();
+    env.json(&["index", dir.path().to_str().unwrap()]);
+    let entries: Vec<_> = std::fs::read_dir(dir.path()).unwrap().collect();
+    assert_eq!(entries.len(), 1);
+}

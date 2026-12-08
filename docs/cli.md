@@ -31,6 +31,40 @@ implemented are listed in the [roadmap](roadmap.md).
 | `repomap metrics <path>` | Code health metrics and hotspots. | v0.6 |
 | `repomap export <path> --format markdown\|json\|mermaid\|csv\|dot\|graphml` | Export graphs and reports. | v0.6 |
 
+### `index`
+
+Scans, parses (in parallel on `analysis.threads` workers), resolves, and
+publishes a snapshot whose parent is the previous current snapshot. Unchanged
+entities and edges reuse their stored versions, so re-indexing an unchanged
+project adds nothing. The report lists files, entity and edge changes
+(`+added -removed =unchanged`), and resolution totals. Progress goes to stderr
+only when it is a terminal. Ctrl+C (or `--timeout`) discards the run; the
+previous snapshot stays current.
+
+### `graph`
+
+Lifts symbol-level relationships of the current snapshot to the chosen level:
+
+| `--level` | Node | Example id |
+|---|---|---|
+| `file` (default) | one file | `src/auth.rs` |
+| `module` | one directory (`.` is the root) | `crates/core/src` |
+| `package` | one top-level directory | `crates` |
+
+Edges carry a count per relationship kind and how many are only candidates.
+Containment and edges within one node are omitted. Unresolved and external
+references are counted, not drawn; `--external` adds imported external
+packages as nodes. `--focus <node>` (an id or path prefix) keeps the nodes
+within `--depth` hops (default `graph.default_depth`). Beyond `--max-nodes`
+(default `graph.max_visible_nodes`) the best-connected nodes are kept, the
+result is marked `truncated`, and the exit code is 3.
+
+### `snapshot list`
+
+Lists complete snapshots, newest first, with kind, status, parents, and flags
+(`P` pinned, `C` has a checkpoint). `--all` includes staging, failed, and
+cancelled snapshots.
+
 ### Revisions
 
 `<rev>` accepts:

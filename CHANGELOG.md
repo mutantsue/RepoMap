@@ -57,3 +57,8 @@ explicitly.
   current), reconstruction from the nearest checkpoint, staging marker with
   atomic publish, cancellation that discards staging, crash cleanup with
   orphan removal, and search documents tied to the published generation.
+- `repomap index`: full pipeline (scan, parallel parse on a bounded Rayon pool
+  with a bounded channel, project-wide resolution, single-writer atomic
+  publish) with progress and cancellation; `repomap graph` with file, module,
+  and package aggregation, focus, depth, node limit, and external packages;
+  `repomap snapshot list`.

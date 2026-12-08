@@ -8,14 +8,46 @@
 
 pub mod doctor;
 pub mod error;
+pub mod graph;
+pub mod index;
 pub mod project;
 
 use std::path::{Path, PathBuf};
 
 use repomap_core::scan::{ScanReport, Scanner};
 use repomap_core::{AnalysisLevel, AppDirs, CancellationToken, Config, ConfigLoader, Language};
+use repomap_storage::ProjectStore;
+use rusqlite::Connection;
+use serde::Serialize;
 
 pub use error::{Error, ErrorKind, Result};
+pub use graph::{GraphLevel, GraphRequest, GraphView};
+pub use index::{IndexReport, Progress};
+
+/// One snapshot in a listing.
+#[derive(Debug, Clone, Serialize)]
+pub struct SnapshotEntry {
+    /// Snapshot id.
+    pub id: i64,
+    /// Snapshot kind.
+    pub kind: String,
+    /// Completion status.
+    pub status: String,
+    /// Publication generation.
+    pub generation: i64,
+    /// Parent snapshot ids, first parent first.
+    pub parents: Vec<i64>,
+    /// Protected from retention.
+    pub pinned: bool,
+    /// Has a checkpoint.
+    pub checkpoint: bool,
+    /// Git commit, if any.
+    pub git_commit: Option<String>,
+    /// Creation time, milliseconds since the Unix epoch.
+    pub created_at: i64,
+    /// User label.
+    pub label: Option<String>,
+}
 
 /// Entry point for all application services.
 #[derive(Debug, Clone)]
@@ -87,6 +119,58 @@ impl Engine {
     /// Checks the environment.
     pub fn doctor(&self) -> doctor::DoctorReport {
         doctor::run(&self.dirs, Self::available_level)
+    }
+
+    /// Runs a full analysis and publishes a snapshot.
+    pub fn index(
+        &self,
+        root: &Path,
+        config: &Config,
+        cancel: &CancellationToken,
+        progress: &(dyn Fn(Progress) + Sync),
+    ) -> Result<IndexReport> {
+        index::run(&self.dirs, root, config, cancel, progress)
+    }
+
+    /// Opens a read connection to an indexed project.
+    fn reader(&self, root: &Path) -> Result<(PathBuf, Connection)> {
+        let root = project::resolve_root(root)?;
+        let Some(id) = project::find_project(&self.dirs, &root)? else {
+            return Err(repomap_storage::Error::NotIndexed(root).into());
+        };
+        let conn = ProjectStore::new(&self.dirs, id).open_reader()?;
+        Ok((root, conn))
+    }
+
+    /// Lists snapshots, newest first.
+    pub fn snapshots(&self, root: &Path, include_incomplete: bool) -> Result<Vec<SnapshotEntry>> {
+        let (_, conn) = self.reader(root)?;
+        let rows = repomap_storage::list_snapshots(&conn, !include_incomplete)?;
+        Ok(rows
+            .into_iter()
+            .map(|row| SnapshotEntry {
+                id: row.id.get(),
+                kind: row.kind.as_str().to_owned(),
+                status: row.status.as_str().to_owned(),
+                generation: row.generation,
+                parents: row.parents.iter().map(|p| p.get()).collect(),
+                pinned: row.pinned,
+                checkpoint: row.checkpoint,
+                git_commit: row.git_commit_oid,
+                created_at: row.created_at,
+                label: row.label,
+            })
+            .collect())
+    }
+
+    /// Builds an aggregated dependency graph from the current snapshot.
+    pub fn graph(&self, root: &Path, request: &GraphRequest) -> Result<GraphView> {
+        let (root, conn) = self.reader(root)?;
+        let Some(snapshot) = repomap_storage::current_snapshot(&conn)? else {
+            return Err(repomap_storage::Error::NotIndexed(root).into());
+        };
+        let stored = repomap_storage::load_graph(&conn, snapshot)?;
+        Ok(graph::build(snapshot, &stored, request))
     }
 
     /// The analysis level this build provides for a language.

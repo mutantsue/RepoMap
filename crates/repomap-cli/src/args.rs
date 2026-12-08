@@ -77,6 +77,71 @@ pub enum Command {
     /// Manage index data.
     #[command(subcommand)]
     Cache(CacheCommand),
+    /// Run a full analysis and publish a snapshot.
+    Index(PathArg),
+    /// Print a bounded dependency graph of the current snapshot.
+    Graph(GraphArgs),
+    /// Inspect snapshots.
+    #[command(subcommand)]
+    Snapshot(SnapshotCommand),
+}
+
+/// Graph aggregation level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Level {
+    /// One node per file.
+    File,
+    /// One node per directory.
+    Module,
+    /// One node per top-level directory.
+    Package,
+}
+
+/// Arguments of `graph`.
+#[derive(Debug, Args)]
+pub struct GraphArgs {
+    /// Project root directory.
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+
+    /// Aggregation level.
+    #[arg(long, value_enum, default_value_t = Level::File)]
+    pub level: Level,
+
+    /// Node id or path prefix to centre the graph on.
+    #[arg(long, value_name = "NODE")]
+    pub focus: Option<String>,
+
+    /// Hops from the focus node (default from `graph.default_depth`).
+    #[arg(long, value_name = "N")]
+    pub depth: Option<u32>,
+
+    /// Maximum nodes (default from `graph.max_visible_nodes`).
+    #[arg(long, value_name = "N")]
+    pub max_nodes: Option<usize>,
+
+    /// Show imported external packages as nodes.
+    #[arg(long)]
+    pub external: bool,
+}
+
+/// `snapshot` subcommands.
+#[derive(Debug, Subcommand)]
+pub enum SnapshotCommand {
+    /// List snapshots, newest first.
+    List(SnapshotListArgs),
+}
+
+/// Arguments of `snapshot list`.
+#[derive(Debug, Args)]
+pub struct SnapshotListArgs {
+    /// Project root directory.
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+
+    /// Include staging, failed, and cancelled snapshots.
+    #[arg(long)]
+    pub all: bool,
 }
 
 /// A project path argument.

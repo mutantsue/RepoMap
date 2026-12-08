@@ -17,7 +17,7 @@ use clap::Parser;
 use repomap_core::CancellationToken;
 use repomap_engine::Engine;
 
-use crate::args::{CacheCommand, Cli, Command};
+use crate::args::{CacheCommand, Cli, Command, SnapshotCommand};
 use crate::output::Output;
 
 fn main() -> ExitCode {
@@ -57,6 +57,11 @@ fn run(cli: &Cli, cancel: &CancellationToken) -> Result<u8> {
         Command::Doctor => commands::doctor::run(&engine, &mut out),
         Command::Cache(CacheCommand::Clear(args)) => {
             commands::cache::clear(&engine, args, &mut out)
+        }
+        Command::Index(args) => commands::index::run(&engine, args, &cli.global, cancel, &mut out),
+        Command::Graph(args) => commands::graph::run(&engine, args, &cli.global, &mut out),
+        Command::Snapshot(SnapshotCommand::List(args)) => {
+            commands::snapshot::list(&engine, args, &mut out)
         }
     }
 }
