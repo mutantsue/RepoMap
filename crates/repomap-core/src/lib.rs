@@ -24,7 +24,7 @@ pub use budget::{Budget, CancellationToken, Cancelled, Truncation};
 pub use config::{Config, ConfigLoader};
 pub use diagnostic::{Diagnostic, Severity};
 pub use error::{Error, Result};
-pub use graph::{DEPENDENCY_KINDS, Direction, GraphRead, Neighbor, Node};
+pub use graph::{DEPENDENCY_KINDS, Dangling, Direction, GraphRead, Neighbor, Node};
 pub use hash::ContentHash;
 pub use ids::{EdgeId, EntityId, ProjectId, SnapshotId, VersionId};
 pub use language::{Language, Priority};

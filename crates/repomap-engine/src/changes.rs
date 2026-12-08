@@ -30,7 +30,7 @@ pub struct SnapshotRef {
     pub analyzed_now: bool,
 }
 
-fn reader(dirs: &AppDirs, root: &Path) -> Result<Connection> {
+pub(crate) fn reader(dirs: &AppDirs, root: &Path) -> Result<Connection> {
     let Some(id) = project::find_project(dirs, root)? else {
         return Err(repomap_storage::Error::NotIndexed(root.to_path_buf()).into());
     };
@@ -206,6 +206,47 @@ fn compare(
     Ok(DiffEntry { from, to, diff })
 }
 
+/// The base revision of a comparison: as given, else `HEAD` with Git, else
+/// the target's first parent.
+fn default_base(
+    conn: &Connection,
+    given: Option<&str>,
+    git: bool,
+    to: &SnapshotRef,
+) -> Result<String> {
+    if let Some(rev) = given {
+        return Ok(rev.to_owned());
+    }
+    if git {
+        return Ok("HEAD".to_owned());
+    }
+    match repomap_storage::history::parents(conn, SnapshotId::new(to.snapshot))?.first() {
+        Some(parent) => Ok(format!("snap:{}", parent.get())),
+        None => Err(Error::Usage(format!(
+            "snap:{} has no parent; pass --from",
+            to.snapshot
+        ))),
+    }
+}
+
+/// Resolves a base/target pair with the same defaults as `diff`: the
+/// target defaults to `WORKTREE`, the base to `HEAD` with Git, else the
+/// target's first parent.
+pub(crate) fn range(
+    dirs: &AppDirs,
+    root: &Path,
+    config: &Config,
+    from: Option<&str>,
+    to: Option<&str>,
+    cancel: &CancellationToken,
+) -> Result<(SnapshotRef, SnapshotRef)> {
+    let git = GitRepo::discover(root).ok().flatten().is_some();
+    let to = resolve(dirs, root, config, to.unwrap_or("WORKTREE"), cancel)?;
+    let base = default_base(&reader(dirs, root)?, from, git, &to)?;
+    let from = resolve(dirs, root, config, &base, cancel)?;
+    Ok((from, to))
+}
+
 /// Compares two revisions (or a revision with its parents).
 pub fn diff(
     dirs: &AppDirs,
@@ -242,19 +283,7 @@ pub fn diff(
             return Err(Error::Usage(format!("snap:{} has no parents", to.snapshot)));
         }
     } else {
-        let from_rev = match (&request.from, &git) {
-            (Some(rev), _) => rev.clone(),
-            (None, Some(_)) => "HEAD".to_owned(),
-            (None, None) => match parents_of(to.snapshot)?.first() {
-                Some(parent) => format!("snap:{parent}"),
-                None => {
-                    return Err(Error::Usage(format!(
-                        "snap:{} has no parent; pass --from",
-                        to.snapshot
-                    )));
-                }
-            },
-        };
+        let from_rev = default_base(&conn, request.from.as_deref(), git.is_some(), &to)?;
         bases.push(resolve(dirs, &root, config, &from_rev, cancel)?);
     }
     // Resolving may have analyzed something; read the latest state.

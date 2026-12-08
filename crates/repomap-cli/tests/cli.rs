@@ -571,3 +571,60 @@ fn impact_and_cycles() {
     let only_calls = env.json(&["cycles", path, "--kind", "calls"]);
     assert_eq!(only_calls["data"]["groups"].as_array().unwrap().len(), 0);
 }
+
+#[test]
+fn flow_paths_and_flow_diff() {
+    let env = Env::new();
+    let src = tempfile::tempdir().unwrap();
+    let root = src.path();
+    std::fs::write(
+        root.join("m.py"),
+        "def leaf():\n    return 1\n\n\ndef mid():\n    return leaf()\n\n\ndef top():\n    return mid()\n",
+    )
+    .unwrap();
+    git(root, &["init", "-q"]);
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "one"]);
+    let path = root.to_str().unwrap();
+    env.json(&["index", path]);
+
+    let flow = env.json(&["flow", path, "--symbol", "top"]);
+    let nodes: Vec<&str> = flow["data"]["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["qualified_name"].as_str().unwrap())
+        .collect();
+    assert_eq!(nodes, ["top", "mid", "leaf"]);
+    let text = env
+        .cmd()
+        .args(["flow", path, "--symbol", "top"])
+        .output()
+        .unwrap();
+    let text = String::from_utf8(text.stdout).unwrap();
+    assert!(
+        text.contains("\n  mid") && text.contains("\n    leaf"),
+        "{text}"
+    );
+
+    let callers = env.json(&["flow", path, "--symbol", "leaf", "--direction", "callers"]);
+    assert_eq!(callers["data"]["direction"], "incoming");
+
+    let paths = env.json(&["flow", path, "--from-symbol", "top", "--to-symbol", "leaf"]);
+    assert_eq!(paths["data"]["paths"][0]["length"], 2);
+    env.cmd()
+        .args(["flow", path, "--symbol", "top", "--depth", "1"])
+        .assert()
+        .code(3);
+    env.cmd().args(["flow", path]).assert().code(2);
+
+    std::fs::write(
+        root.join("m.py"),
+        "def leaf():\n    return 1\n\n\ndef mid():\n    return 2\n\n\ndef top():\n    return mid()\n",
+    )
+    .unwrap();
+    let diff = env.json(&["flow-diff", path, "--symbol", "top"]);
+    assert_eq!(diff["data"]["from"]["revision"], "HEAD");
+    assert_eq!(diff["data"]["removed_edges"][0]["target_name"], "leaf");
+    assert_eq!(diff["data"]["removed_nodes"][0]["qualified_name"], "leaf");
+}

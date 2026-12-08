@@ -10,6 +10,7 @@ pub mod changes;
 pub mod cycles;
 pub mod doctor;
 pub mod error;
+pub mod flow;
 pub mod graph;
 pub mod impact;
 pub mod index;
@@ -21,7 +22,8 @@ use std::path::{Path, PathBuf};
 
 use repomap_core::scan::{ScanReport, Scanner};
 use repomap_core::{
-    AnalysisLevel, AppDirs, Budget, CancellationToken, Config, ConfigLoader, Language, SnapshotId,
+    AnalysisLevel, AppDirs, Budget, CancellationToken, Config, ConfigLoader, Direction, EdgeKind,
+    Language, SnapshotId,
 };
 use repomap_storage::ProjectStore;
 use rusqlite::Connection;
@@ -30,6 +32,7 @@ use serde::Serialize;
 pub use changes::{DiffReport, DiffRequest, HistoryReport, SnapshotRef};
 pub use cycles::{CyclesReport, CyclesRequest};
 pub use error::{Error, ErrorKind, Result};
+pub use flow::{FlowDiffReport, FlowDiffRequest, FlowReport, PathsReport};
 pub use graph::{GraphLevel, GraphRequest, GraphView};
 pub use impact::{ImpactReport, ImpactRequest};
 pub use index::{IncrementalStats, IndexMode, IndexReport, Progress};
@@ -270,6 +273,44 @@ impl Engine {
     ) -> Result<ImpactReport> {
         let (root, conn, snapshot) = self.current(root)?;
         impact::run(&conn, &root, snapshot, request, budget)
+    }
+
+    /// Traces callees (`Outgoing`) or callers (`Incoming`) of a symbol in
+    /// the current snapshot.
+    pub fn flow(
+        &self,
+        root: &Path,
+        symbol: &str,
+        direction: Direction,
+        kinds: &[EdgeKind],
+        budget: &Budget,
+    ) -> Result<FlowReport> {
+        let (_, conn, snapshot) = self.current(root)?;
+        flow::trace(&conn, snapshot, symbol, direction, kinds, budget)
+    }
+
+    /// Finds call paths between two symbols of the current snapshot.
+    pub fn flow_paths(
+        &self,
+        root: &Path,
+        from: &str,
+        to: &str,
+        kinds: &[EdgeKind],
+        budget: &Budget,
+    ) -> Result<PathsReport> {
+        let (_, conn, snapshot) = self.current(root)?;
+        flow::paths(&conn, snapshot, from, to, kinds, budget)
+    }
+
+    /// Compares the flow of a symbol between two revisions.
+    pub fn flow_diff(
+        &self,
+        root: &Path,
+        config: &Config,
+        request: &FlowDiffRequest,
+        budget: &Budget,
+    ) -> Result<FlowDiffReport> {
+        flow::diff(&self.dirs, root, config, request, budget, &budget.cancel)
     }
 
     /// Finds dependency cycles in the current snapshot.

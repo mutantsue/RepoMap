@@ -23,9 +23,9 @@ implemented are listed in the [roadmap](roadmap.md).
 | `repomap history <path> --symbol <name\|id>` | Lineage, past names/locations, and commits for a symbol. | v0.3 (available) |
 | `repomap impact <path> --file <path> \| --symbol <name>` | Direct and indirect impact with evidence paths and related tests. | v0.4 (available) |
 | `repomap cycles <path> [--level ...]` | Dependency cycles (SCC groups). | v0.4 (available) |
-| `repomap flow <path> --symbol <s> --direction callees\|callers [--depth N]` | Static flow from or to a symbol. | v0.4 |
-| `repomap flow <path> --from-symbol <a> --to-symbol <b> [--top-k K]` | Bounded path search between symbols. | v0.4 |
-| `repomap flow-diff <path> --from <rev> --to <rev> --symbol <s>` | Compare flows between snapshots. | v0.4 |
+| `repomap flow <path> --symbol <s> --direction callees\|callers [--depth N]` | Static flow from or to a symbol. | v0.4 (available) |
+| `repomap flow <path> --from-symbol <a> --to-symbol <b> [--top-k K]` | Bounded path search between symbols. | v0.4 (available) |
+| `repomap flow-diff <path> --from <rev> --to <rev> --symbol <s>` | Compare flows between snapshots. | v0.4 (available) |
 | `repomap search <path> --query <q> [--kind ...]` | Search files, paths, and symbols. | v0.4 |
 | `repomap context <path> --symbol <s> [--include-history] [--include-flow] [--budget N]` | Build an AI context bundle. | v0.4 |
 | `repomap watch <path>` | Watch for changes and update incrementally. | v0.6 |
@@ -174,6 +174,47 @@ inheritance, implementation; `--kind` narrows this), breadth first, up to
 
 When a limit stops the traversal the result says why and the command exits
 with code 3.
+
+### `flow`
+
+`repomap flow <path> --symbol <s> [--direction callees|callers]` traces the
+static call flow from a symbol (callees, the default) or to it (callers),
+breadth first, up to `--depth` relationships (default 6) and `--max-nodes`
+entities (default 2000). `--kind` follows other relationships instead of
+calls. Every entity is expanded once, so recursion and cycles terminate; a
+relationship back into an entity already shown is printed and marked
+`cycle` (it leads to an ancestor) or `shown elsewhere`. The text form is an
+indented tree; the JSON form lists `nodes` (with depth), `edges` (oriented
+caller to callee), `open_ends`, and the `frontier` of entities left
+unexpanded by a limit.
+
+Uncertainty is always labelled, never hidden:
+
+- a **candidate** relationship (`candidate, 1 of N`) points at the best of
+  N plausible targets: typical for method calls on receivers of unknown type
+  (dynamic dispatch) and for ambiguous names,
+- **open ends** are calls that could not be resolved inside the project
+  (`unresolved`) or leave it (`external`),
+- non-exact confidence is shown per relationship.
+
+`repomap flow <path> --from-symbol <a> --to-symbol <b> [--top-k K]` searches
+for up to K (default 5) simple call paths from `a` to `b`, shortest first and
+stronger confidence first among paths of equal length. Each path reports its
+weakest confidence and whether it relies on candidate resolutions. The
+search only expands entities that can still reach `b` within the remaining
+depth.
+
+A limit that stops a trace or search is reported and exits with code 3.
+
+### `flow-diff`
+
+`repomap flow-diff <path> --symbol <s> [--from <rev>] [--to <rev>]
+[--direction callees|callers]` traces the symbol's flow in both revisions
+(defaults as for `diff`) and reports entities that became reachable or
+unreachable, relationships added or removed, relationships whose resolution
+or confidence changed, and open ends that appeared or disappeared. When the
+flow changed, it also lists the symbol's callers in the target revision (up
+to two levels), who may observe the difference.
 
 ### `cycles`
 

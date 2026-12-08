@@ -278,3 +278,210 @@ fn import_cycles_by_level() {
         .unwrap();
     assert!(packages.groups.is_empty(), "other -> pkg only");
 }
+
+const DYNAMIC: &str = "\
+class Fast:
+    def run(self):
+        return ping()
+
+
+class Slow:
+    def run(self):
+        return mystery()
+
+
+def ping():
+    return pong()
+
+
+def pong():
+    return ping()
+
+
+def start(worker):
+    audit()
+    return worker.run()
+";
+
+#[test]
+fn at09_flow_terminates_and_labels_uncertainty() {
+    let p = Project::new(&[("jobs.py", DYNAMIC)]);
+    let flow = p
+        .engine
+        .flow(
+            p.root(),
+            "start",
+            repomap_core::Direction::Outgoing,
+            &[],
+            &Budget::default(),
+        )
+        .unwrap();
+    assert_eq!(flow.truncated, None);
+    let names: Vec<_> = flow
+        .nodes
+        .iter()
+        .map(|n| n.entity.qualified_name.as_str())
+        .collect();
+    assert!(
+        names.contains(&"ping") && names.contains(&"pong"),
+        "{names:?}"
+    );
+    // The method call on an unknown receiver is a candidate.
+    let dynamic: Vec<_> = flow
+        .edges
+        .iter()
+        .filter(|e| e.source_name == "start")
+        .collect();
+    assert!(!dynamic.is_empty());
+    assert!(
+        dynamic.iter().all(|e| e.candidates.is_some_and(|n| n >= 2)),
+        "{dynamic:?}"
+    );
+    // ping <-> pong is a cycle: followed once, then marked.
+    assert!(
+        flow.edges
+            .iter()
+            .any(|e| e.revisit && e.target_name == "ping")
+    );
+    // Unresolved calls are open ends, not silently dropped.
+    let opens: Vec<_> = flow
+        .open_ends
+        .iter()
+        .map(|o| (o.source_name.as_str(), o.target.as_str(), o.resolution))
+        .collect();
+    assert!(
+        opens.contains(&("start", "audit", "unresolved")),
+        "{opens:?}"
+    );
+
+    let shallow = p
+        .engine
+        .flow(
+            p.root(),
+            "start",
+            repomap_core::Direction::Outgoing,
+            &[],
+            &Budget::default().with_depth(1),
+        )
+        .unwrap();
+    assert_eq!(shallow.truncated, Some(Truncation::Depth));
+    assert!(!shallow.frontier.is_empty());
+
+    let callers = p
+        .engine
+        .flow(
+            p.root(),
+            "pong",
+            repomap_core::Direction::Incoming,
+            &[],
+            &Budget::default(),
+        )
+        .unwrap();
+    assert!(callers.edges.iter().all(|e| e.kind == "CALLS"));
+    assert!(
+        callers
+            .nodes
+            .iter()
+            .any(|n| n.entity.qualified_name == "start")
+    );
+}
+
+#[test]
+fn paths_between_symbols() {
+    let p = project();
+    let found = p
+        .engine
+        .flow_paths(p.root(), "main", "load", &[], &Budget::default())
+        .unwrap();
+    assert_eq!(found.paths.len(), 1);
+    let steps: Vec<_> = found.paths[0]
+        .steps
+        .iter()
+        .map(|s| (s.source_name.as_str(), s.target_name.as_str()))
+        .collect();
+    assert_eq!(steps, [("main", "handler"), ("handler", "load")]);
+    let none = p
+        .engine
+        .flow_paths(p.root(), "load", "main", &[], &Budget::default())
+        .unwrap();
+    assert!(none.paths.is_empty());
+}
+
+#[test]
+fn at08_call_path_change_between_snapshots() {
+    let mut p = project();
+    p.write(
+        "api.py",
+        "from service import save\n\n\ndef handler(path):\n    return save(path, 'x')\n",
+    );
+    p.update();
+    let snaps = p.engine.snapshots(p.root(), false).unwrap();
+    let (new, old) = (snaps[0].id, snaps[1].id);
+    let report = p
+        .engine
+        .flow_diff(
+            p.root(),
+            &Config::default(),
+            &repomap_engine::FlowDiffRequest {
+                from: Some(format!("snap:{old}")),
+                to: Some(format!("snap:{new}")),
+                symbol: "main".into(),
+                direction: repomap_core::Direction::Outgoing,
+                kinds: Vec::new(),
+            },
+            &Budget::default(),
+        )
+        .unwrap();
+    assert!(report.changed());
+    let added: Vec<_> = report
+        .added_edges
+        .iter()
+        .map(|e| e.target_name.as_str())
+        .collect();
+    let removed: Vec<_> = report
+        .removed_edges
+        .iter()
+        .map(|e| e.target_name.as_str())
+        .collect();
+    assert_eq!(added, ["save"]);
+    assert_eq!(removed, ["load"]);
+    assert!(
+        report
+            .added_nodes
+            .iter()
+            .any(|n| n.entity.qualified_name == "save")
+    );
+    assert!(
+        report
+            .removed_nodes
+            .iter()
+            .any(|n| n.entity.qualified_name == "load")
+    );
+    assert_eq!(report.exists, [true, true]);
+
+    // From the callee side the change is visible as reverse impact.
+    let callee = p
+        .engine
+        .flow_diff(
+            p.root(),
+            &Config::default(),
+            &repomap_engine::FlowDiffRequest {
+                from: Some(format!("snap:{old}")),
+                to: Some(format!("snap:{new}")),
+                symbol: "save".into(),
+                direction: repomap_core::Direction::Incoming,
+                kinds: Vec::new(),
+            },
+            &Budget::default(),
+        )
+        .unwrap();
+    let callers: Vec<_> = callee
+        .affected_callers
+        .iter()
+        .map(|n| n.entity.qualified_name.as_str())
+        .collect();
+    assert!(
+        callers.contains(&"handler") && callers.contains(&"main"),
+        "{callers:?}"
+    );
+}

@@ -94,6 +94,87 @@ pub enum Command {
     Impact(ImpactArgs),
     /// Find dependency cycles at file, module, or package level.
     Cycles(CyclesArgs),
+    /// Trace static call flow from or to a symbol, or paths between two.
+    Flow(FlowArgs),
+    /// Compare the flow of a symbol between two revisions.
+    #[command(name = "flow-diff")]
+    FlowDiff(FlowDiffArgs),
+}
+
+/// Flow direction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum FlowDirection {
+    /// What the symbol calls.
+    Callees,
+    /// What calls the symbol.
+    Callers,
+}
+
+/// Arguments of `flow`.
+#[derive(Debug, Args)]
+#[command(group(clap::ArgGroup::new("start").required(true).args(["symbol", "from_symbol"])))]
+pub struct FlowArgs {
+    /// Project root directory.
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+    /// Symbol to trace from (or to, with `--direction callers`).
+    #[arg(long, value_name = "SYMBOL")]
+    pub symbol: Option<String>,
+    /// Direction of the trace.
+    #[arg(long, value_enum, default_value_t = FlowDirection::Callees, requires = "symbol")]
+    pub direction: FlowDirection,
+    /// Start of a path search.
+    #[arg(
+        long,
+        value_name = "SYMBOL",
+        requires = "to_symbol",
+        conflicts_with = "symbol"
+    )]
+    pub from_symbol: Option<String>,
+    /// Goal of a path search.
+    #[arg(long, value_name = "SYMBOL", requires = "from_symbol")]
+    pub to_symbol: Option<String>,
+    /// Maximum number of paths to return.
+    #[arg(long, value_name = "K", default_value_t = 5, requires = "from_symbol")]
+    pub top_k: usize,
+    /// Maximum number of relationships from the start.
+    #[arg(long, value_name = "N", default_value_t = 6)]
+    pub depth: u32,
+    /// Maximum number of entities visited.
+    #[arg(long, value_name = "N", default_value_t = 2000)]
+    pub max_nodes: usize,
+    /// Relationship kinds to follow (default: calls).
+    #[arg(long = "kind", value_enum, value_delimiter = ',')]
+    pub kinds: Vec<Relation>,
+}
+
+/// Arguments of `flow-diff`.
+#[derive(Debug, Args)]
+pub struct FlowDiffArgs {
+    /// Project root directory.
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+    /// Base revision (default: `HEAD` with Git, else the target's parent).
+    #[arg(long, value_name = "REV")]
+    pub from: Option<String>,
+    /// Target revision (default: `WORKTREE`).
+    #[arg(long, value_name = "REV")]
+    pub to: Option<String>,
+    /// Symbol whose flow is compared.
+    #[arg(long, value_name = "SYMBOL")]
+    pub symbol: String,
+    /// Direction of the trace.
+    #[arg(long, value_enum, default_value_t = FlowDirection::Callees)]
+    pub direction: FlowDirection,
+    /// Maximum number of relationships from the symbol.
+    #[arg(long, value_name = "N", default_value_t = 6)]
+    pub depth: u32,
+    /// Maximum number of entities visited per revision.
+    #[arg(long, value_name = "N", default_value_t = 2000)]
+    pub max_nodes: usize,
+    /// Relationship kinds to follow (default: calls).
+    #[arg(long = "kind", value_enum, value_delimiter = ',')]
+    pub kinds: Vec<Relation>,
 }
 
 /// Relationship kind filter.

@@ -89,3 +89,8 @@ explicitly.
   the parent snapshot) and `repomap cycles` (strongly connected groups at
   file, module, or package level with an example cycle and the lightest
   edges). Graph algorithms work against the new `GraphRead` trait.
+- `repomap flow` (callees or callers of a symbol as a bounded tree that
+  terminates on cycles and labels candidate, unresolved, and external calls;
+  top-K path search between two symbols) and `repomap flow-diff` (reachable
+  entities, relationships, and open ends that changed between two revisions,
+  with the callers that may observe the change).

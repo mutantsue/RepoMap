@@ -36,6 +36,7 @@ fn main() -> ExitCode {
 
     match run(&cli, &cancel) {
         Ok(code) => ExitCode::from(code),
+        Err(err) if broken_pipe(&err) => ExitCode::SUCCESS,
         Err(err) => {
             let code = exit::for_error(&err);
             if code == exit::CANCELLED {
@@ -90,10 +91,23 @@ fn run(cli: &Cli, cancel: &CancellationToken) -> Result<u8> {
         Command::History(args) => commands::diff::history(&engine, args, &mut out),
         Command::Impact(args) => commands::impact::run(&engine, args, cancel, &mut out),
         Command::Cycles(args) => commands::impact::cycles(&engine, args, &mut out),
+        Command::Flow(args) => commands::flow::run(&engine, args, cancel, &mut out),
+        Command::FlowDiff(args) => {
+            commands::flow::diff(&engine, args, &cli.global, cancel, &mut out)
+        }
         Command::Snapshot(SnapshotCommand::Gc(args)) => {
             commands::snapshot::gc(&engine, args, &cli.global, cancel, &mut out)
         }
     }
+}
+
+/// The reader of stdout went away (`repomap ... | head`): not an error.
+fn broken_pipe(err: &anyhow::Error) -> bool {
+    err.chain().any(|cause| {
+        cause
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|e| e.kind() == std::io::ErrorKind::BrokenPipe)
+    })
 }
 
 fn init_logging(global: &args::GlobalArgs) {

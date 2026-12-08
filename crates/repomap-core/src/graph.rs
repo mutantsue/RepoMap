@@ -58,6 +58,24 @@ pub struct Neighbor {
     pub confidence: Confidence,
     /// Line of the observation in the source entity's file.
     pub line: Option<u32>,
+    /// Number of plausible targets for a candidate resolution (the edge
+    /// points at the best one); 0 or 1 otherwise.
+    pub candidates: u32,
+}
+
+/// A reference whose target is not an entity of the project.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dangling {
+    /// Edge id.
+    pub edge: EdgeId,
+    /// Relationship kind.
+    pub kind: EdgeKind,
+    /// What the reference names (`unresolved:<name>`, `external:<module>`).
+    pub key: String,
+    /// `Unresolved` or `External`.
+    pub resolution: Resolution,
+    /// Line of the observation in the source entity's file.
+    pub line: Option<u32>,
 }
 
 /// Read access to the nodes and resolved edges of one snapshot.
@@ -78,6 +96,10 @@ pub trait GraphRead {
 
     /// Number of references from `id` that are unresolved or external.
     fn unresolved(&self, id: EntityId) -> usize;
+
+    /// References from `id` that are unresolved or external, restricted to
+    /// `kinds` (all kinds when empty).
+    fn dangling(&self, id: EntityId, kinds: &[EdgeKind]) -> Vec<Dangling>;
 
     /// Every file entity, in a stable order.
     fn files(&self) -> Vec<EntityId>;

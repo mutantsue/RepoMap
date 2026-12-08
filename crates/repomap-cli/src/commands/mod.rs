@@ -4,6 +4,7 @@
 pub mod cache;
 pub mod diff;
 pub mod doctor;
+pub mod flow;
 pub mod graph;
 pub mod impact;
 pub mod index;

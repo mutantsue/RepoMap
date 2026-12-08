@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use repomap_core::{
-    Confidence, Direction, EdgeId, EdgeKind, EntityId, EntityKind, GraphRead, Neighbor, Node,
-    Resolution, SymbolKind,
+    Confidence, Dangling, Direction, EdgeId, EdgeKind, EntityId, EntityKind, GraphRead, Neighbor,
+    Node, Resolution, SymbolKind,
 };
 
 #[derive(Debug, Clone)]
@@ -20,6 +20,7 @@ struct Entity {
 pub(crate) struct Fixture {
     entities: BTreeMap<EntityId, Entity>,
     edges: Vec<(EdgeId, EdgeKind, EntityId, EntityId, Confidence, Resolution)>,
+    dangling: Vec<(EntityId, Dangling)>,
 }
 
 impl Fixture {
@@ -86,6 +87,21 @@ impl Fixture {
     }
 }
 
+impl Fixture {
+    pub(crate) fn unresolved_call(&mut self, id: i64, source: EntityId, name: &str) {
+        self.dangling.push((
+            source,
+            Dangling {
+                edge: EdgeId::new(id),
+                kind: EdgeKind::Calls,
+                key: format!("unresolved:{name}"),
+                resolution: Resolution::Unresolved,
+                line: Some(1),
+            },
+        ));
+    }
+}
+
 impl GraphRead for Fixture {
     fn node(&self, id: EntityId) -> Option<Node<'_>> {
         let e = self.entities.get(&id)?;
@@ -118,6 +134,7 @@ impl GraphRead for Fixture {
                     resolution,
                     confidence,
                     line: Some(1),
+                    candidates: u32::from(resolution == Resolution::Candidates) * 2,
                 })
             })
             .collect()
@@ -131,8 +148,16 @@ impl GraphRead for Fixture {
             .collect()
     }
 
-    fn unresolved(&self, _id: EntityId) -> usize {
-        0
+    fn unresolved(&self, id: EntityId) -> usize {
+        self.dangling.iter().filter(|(s, _)| *s == id).count()
+    }
+
+    fn dangling(&self, id: EntityId, kinds: &[EdgeKind]) -> Vec<Dangling> {
+        self.dangling
+            .iter()
+            .filter(|(s, d)| *s == id && (kinds.is_empty() || kinds.contains(&d.kind)))
+            .map(|(_, d)| d.clone())
+            .collect()
     }
 
     fn files(&self) -> Vec<EntityId> {

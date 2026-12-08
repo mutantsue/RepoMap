@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use repomap_core::{
-    Direction, EdgeKind, EntityId, EntityKind, GraphRead, Neighbor, Node, Resolution,
+    Dangling, Direction, EdgeKind, EntityId, EntityKind, GraphRead, Neighbor, Node, Resolution,
 };
 
 use crate::query::SnapshotGraph;
@@ -16,7 +16,7 @@ pub struct GraphIndex<'a> {
     outgoing: Vec<Vec<usize>>,
     incoming: Vec<Vec<usize>>,
     children: Vec<Vec<EntityId>>,
-    unresolved: Vec<usize>,
+    unresolved: Vec<Vec<usize>>,
 }
 
 impl<'a> GraphIndex<'a> {
@@ -33,7 +33,7 @@ impl<'a> GraphIndex<'a> {
         let mut outgoing = vec![Vec::new(); n];
         let mut incoming = vec![Vec::new(); n];
         let mut children = vec![Vec::new(); n];
-        let mut unresolved = vec![0; n];
+        let mut unresolved = vec![Vec::new(); n];
         for (i, edge) in graph.edges.iter().enumerate() {
             let Some(&source) = position.get(&edge.source) else {
                 continue;
@@ -49,7 +49,7 @@ impl<'a> GraphIndex<'a> {
                         Resolution::Unresolved | Resolution::External
                     ) =>
                 {
-                    unresolved[source] += 1;
+                    unresolved[source].push(i);
                 }
                 None => {}
             }
@@ -118,6 +118,7 @@ impl GraphRead for GraphIndex<'_> {
                     resolution: e.resolution,
                     confidence: e.confidence,
                     line: e.site_line,
+                    candidates: e.candidate_count,
                 })
             })
             .collect()
@@ -131,7 +132,27 @@ impl GraphRead for GraphIndex<'_> {
     }
 
     fn unresolved(&self, id: EntityId) -> usize {
-        self.position.get(&id).map_or(0, |&i| self.unresolved[i])
+        self.position
+            .get(&id)
+            .map_or(0, |&i| self.unresolved[i].len())
+    }
+
+    fn dangling(&self, id: EntityId, kinds: &[EdgeKind]) -> Vec<Dangling> {
+        let Some(&at) = self.position.get(&id) else {
+            return Vec::new();
+        };
+        self.unresolved[at]
+            .iter()
+            .map(|&i| &self.graph.edges[i])
+            .filter(|e| kinds.is_empty() || kinds.contains(&e.kind))
+            .map(|e| Dangling {
+                edge: e.id,
+                kind: e.kind,
+                key: e.target_key.clone().unwrap_or_default(),
+                resolution: e.resolution,
+                line: e.site_line,
+            })
+            .collect()
     }
 
     fn files(&self) -> Vec<EntityId> {
