@@ -36,6 +36,12 @@ pub enum Error {
     /// Stored data violates an invariant.
     #[error("corrupt index: {0}")]
     Corrupt(String),
+    /// The data handed to a write violates its contract.
+    #[error("invalid snapshot input: {0}")]
+    InvalidInput(String),
+    /// The operation was cancelled; nothing was published.
+    #[error("cancelled")]
+    Cancelled,
     /// Error from the core crate.
     #[error(transparent)]
     Core(#[from] repomap_core::Error),

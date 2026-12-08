@@ -12,13 +12,22 @@
 
 pub mod db;
 pub mod error;
+pub mod history;
 pub mod lock;
 pub mod paths;
 pub mod project;
+pub mod records;
 pub mod registry;
+pub mod write;
 
 pub use db::SCHEMA_VERSION;
 pub use error::{Error, Result};
+pub use history::{Members, SnapshotRow, current_snapshot, list_snapshots, members};
 pub use lock::WriterLock;
 pub use project::{ProjectStore, Writer};
+pub use records::{
+    DependencyRecord, EdgeRecord, EdgeTarget, EntityRecord, FileStateRecord, InputKind,
+    NewSnapshot, RunKind, RunRecord, SnapshotContent, WorktreeState,
+};
 pub use registry::{ProjectRecord, Registry};
+pub use write::{DeltaCounts, PublishOutcome, WriteOptions};

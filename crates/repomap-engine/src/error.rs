@@ -55,7 +55,9 @@ impl Error {
             )
             | Self::Usage(_)
             | Self::Project { .. } => ErrorKind::Usage,
-            Self::Cancelled => ErrorKind::Cancelled,
+            Self::Cancelled | Self::Storage(repomap_storage::Error::Cancelled) => {
+                ErrorKind::Cancelled
+            }
             _ => ErrorKind::Runtime,
         }
     }

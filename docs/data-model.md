@@ -97,7 +97,10 @@ paths(id, raw BLOB NOT NULL UNIQUE,                  -- OS path bytes, relative 
 entities(id, kind TEXT NOT NULL,                     -- file | module | package | symbol
          language TEXT NULL, first_snapshot_id INTEGER)
 
-entity_versions(id, entity_id, name TEXT, qualified_name TEXT,
+entity_versions(id, entity_id,
+                key TEXT,                            -- identity key: file:<path> | sym:<path>#<qualified name>
+                digest BLOB,                         -- hash of every column below; equal digest = reuse version
+                name TEXT, qualified_name TEXT,
                 symbol_kind TEXT NULL,               -- function | method | class | struct | ...
                 path_id INTEGER NULL, parent_entity_id INTEGER NULL,
                 start_byte INTEGER, end_byte INTEGER,
@@ -119,7 +122,9 @@ edges(id, kind TEXT NOT NULL,                        -- CALLS | REFERENCES | IMP
       dst_entity_id INTEGER NULL,                    -- NULL when unresolved
       dst_key TEXT NULL)                             -- unresolved target (name / module path)
 
-edge_versions(id, edge_id, resolution TEXT,          -- resolved | candidates | unresolved | external
+edge_versions(id, edge_id,
+              digest BLOB,                           -- hash of every column below
+              resolution TEXT,                       -- resolved | candidates | unresolved | external
               confidence TEXT,                       -- exact | high | medium | low
               site_path_id INTEGER, site_start_byte INTEGER, site_end_byte INTEGER,
               site_line INTEGER,
@@ -215,8 +220,16 @@ queries do not replay deltas.
 ## Concurrency
 
 - WAL mode, `synchronous = NORMAL`, `foreign_keys = ON`.
-- A single writer per project (OS file lock). Writes go to staging rows owned
-  by the run, published in one short transaction.
+- A single writer per project (OS file lock). A run first commits a
+  `staging` snapshot row as a crash marker, then writes versions, deltas, the
+  checkpoint, dependencies, file states, search documents, and the switch to
+  `complete` in one transaction. Cancellation or an error rolls that
+  transaction back; a cancelled marker is deleted and a failed one is marked
+  `failed`. Markers left by a crash are removed, with orphaned versions, when
+  the next writer starts.
+- An entity keeps its `entity_id` while its identity key stays the same (and,
+  from lineage onwards, across confident renames). A version is reused when
+  its digest matches the parent's version, so deltas contain only changes.
 - Readers open read transactions and pin their snapshot id for the duration of
   a query.
 

@@ -52,3 +52,8 @@ explicitly.
   `paths`/`baseUrl`). Every reference becomes an edge with resolution state,
   confidence grade, and evidence; ambiguous names become bounded candidates;
   resolution dependencies are recorded.
+- Versioned snapshot persistence: stable entity ids by identity key, digest-
+  based version reuse, per-parent deltas, checkpoints (root, pinned, interval,
+  current), reconstruction from the nearest checkpoint, staging marker with
+  atomic publish, cancellation that discards staging, crash cleanup with
+  orphan removal, and search documents tied to the published generation.

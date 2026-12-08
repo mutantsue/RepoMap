@@ -88,6 +88,8 @@ CREATE TABLE entities (
 CREATE TABLE entity_versions (
     id                    INTEGER PRIMARY KEY,
     entity_id             INTEGER NOT NULL REFERENCES entities (id) ON DELETE CASCADE,
+    key                   TEXT NOT NULL,
+    digest                BLOB NOT NULL,
     name                  TEXT NOT NULL,
     qualified_name        TEXT NOT NULL,
     symbol_kind           TEXT,
@@ -105,6 +107,7 @@ CREATE TABLE entity_versions (
     metrics               TEXT
 );
 CREATE INDEX entity_versions_entity ON entity_versions (entity_id);
+CREATE INDEX entity_versions_key ON entity_versions (key);
 CREATE INDEX entity_versions_path ON entity_versions (path_id);
 CREATE INDEX entity_versions_name ON entity_versions (name);
 CREATE INDEX entity_versions_qualified ON entity_versions (qualified_name);
@@ -128,6 +131,7 @@ CREATE INDEX edges_dst_key ON edges (dst_key) WHERE dst_key IS NOT NULL;
 CREATE TABLE edge_versions (
     id              INTEGER PRIMARY KEY,
     edge_id         INTEGER NOT NULL REFERENCES edges (id) ON DELETE CASCADE,
+    digest          BLOB NOT NULL,
     resolution      TEXT NOT NULL CHECK (resolution IN ('resolved', 'candidates', 'unresolved', 'external')),
     confidence      TEXT NOT NULL CHECK (confidence IN ('exact', 'high', 'medium', 'low')),
     site_path_id    INTEGER REFERENCES paths (id),

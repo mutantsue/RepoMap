@@ -49,7 +49,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ planned
 | 8 | `feat(analysis): add tree-sitter parsing framework and Rust extractor` | Language registry, extractor trait, analysis levels, syntax-error tolerance, declaration/body fingerprints, Rust symbols/`mod`/`use`/calls, golden tests (`insta`) | FR-03, FR-04 (Rust) | ✅ |
 | 9 | `feat(analysis): add Python, JavaScript, and TypeScript extractors` | Symbols, imports/exports (ESM, CJS literals, Python relative imports), call sites | FR-03 for all P0 languages | ✅ |
 | 10 | `feat(analysis): add module resolvers with evidence and confidence` | Rust module tree, Python packages, Node/TS resolution incl. `tsconfig` paths; resolution states, confidence grades, evidence; unresolved refs kept; resolution dependency records | FR-05 | ✅ |
-| 11 | `feat(storage): persist versioned entities and edges with deltas` | Entity/edge identity + versions, delta writer, checkpoint writer, staging validation, atomic snapshot publish, cancellation discards staging | Temporal persistence (PRD §6.1, §6.4) | ⬜ |
+| 11 | `feat(storage): persist versioned entities and edges with deltas` | Entity/edge identity + versions, delta writer, checkpoint writer, staging validation, atomic snapshot publish, cancellation discards staging | Temporal persistence (PRD §6.1, §6.4) | ✅ |
 | 12 | `feat(engine): add full indexing pipeline and graph queries` | Engine project/task API, scan → parse (rayon, bounded channel) → resolve → single writer; progress + cancel; `index`, `graph`, `snapshot list` | **v0.2 gate** | ⬜ |
 
 ### v0.3 — Incremental, lineage, Git, diff
