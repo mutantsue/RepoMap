@@ -144,6 +144,85 @@ jobs:
           ./target/debug/repomap search tests/fixtures/basic --query verify --code
           ./target/debug/repomap context tests/fixtures/basic --symbol login --include-flow --budget 2000
           ./target/debug/repomap flow-diff tests/fixtures/basic --symbol login --from HEAD --to WORKTREE
+      # Windows runners have no OpenGL 3 driver, so the desktop app is
+      # verified manually there (see docs/benchmarks.md).
+      - name: GUI smoke test (Linux, virtual display)
+        if: runner.os == 'Linux'
+        env:
+          REPOMAP_DATA_DIR: ${{ runner.temp }}/repomap-gui-data
+          REPOMAP_CONFIG_DIR: ${{ runner.temp }}/repomap-gui-config
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libxkbcommon-x11-0
+          xvfb-run -a -s "-screen 0 1280x800x24" \
+            ./target/debug/repomap-desktop --smoke-test tests/fixtures/basic
+      - name: GUI smoke test (macOS)
+        if: runner.os == 'macOS'
+        env:
+          REPOMAP_DATA_DIR: ${{ runner.temp }}/repomap-gui-data
+          REPOMAP_CONFIG_DIR: ${{ runner.temp }}/repomap-gui-config
+        run: ./target/debug/repomap-desktop --smoke-test tests/fixtures/basic
+
+  offline:
+    name: Security suite (network blocked)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out (SHA-256 repository)
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --quiet --object-format=sha256 .
+          git config core.autocrlf false
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c http.extraheader="AUTHORIZATION: basic ${auth}" \
+            fetch --quiet --no-tags --depth=1 origin "${GITHUB_SHA}"
+          git checkout --quiet --detach FETCH_HEAD
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the CLI test suites while online
+        run: cargo test -p repomap-cli --locked --no-run
+      - name: Run them in a network namespace with no interfaces
+        run: |
+          sudo unshare --net -- sudo -u "$USER" \
+            env "PATH=$PATH" "HOME=$HOME" CARGO_INCREMENTAL=0 CARGO_TERM_COLOR=always \
+            bash -euo pipefail -c '
+              if curl -sS --max-time 5 https://github.com > /dev/null 2>&1; then
+                echo "the network is still reachable" >&2
+                exit 1
+              fi
+              cargo test -p repomap-cli --locked --offline
+            '
+
+  bench:
+    name: Benchmarks
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out (SHA-256 repository)
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --quiet --object-format=sha256 .
+          git config core.autocrlf false
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c http.extraheader="AUTHORIZATION: basic ${auth}" \
+            fetch --quiet --no-tags --depth=1 origin "${GITHUB_SHA}"
+          git checkout --quiet --detach FETCH_HEAD
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: End-to-end benchmark (10,000 files)
+        run: |
+          cargo run --release --locked -p repomap-bench -- --files 10000 | tee bench.md
+          cat bench.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Criterion benchmarks
+        run: cargo bench --locked -p repomap-bench
 
   deny:
     name: Dependency policy

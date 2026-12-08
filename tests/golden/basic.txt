@@ -1,0 +1,77 @@
+# Normalized logical results for tests/fixtures/basic (AT-13)
+
+## index
+files=9 parsed=7 entities=20 relationships=24
+resolved=7 candidates=2 unresolved=2 external=1
+
+## graph --level symbol
+node .repomapignore file files=1 symbols=0
+node README.md file files=1 symbols=0
+node app/__init__.py file files=1 symbols=0
+node app/api.py file files=1 symbols=0
+node app/api.py#login symbol files=0 symbols=1
+node app/service.py file files=1 symbols=0
+node app/service.py#UserService symbol files=0 symbols=1
+node app/service.py#UserService.authenticate symbol files=0 symbols=1
+node src/auth.rs file files=1 symbols=0
+node src/auth.rs#AuthService symbol files=0 symbols=1
+node src/auth.rs#AuthService::login symbol files=0 symbols=1
+node src/auth.rs#AuthService::new symbol files=0 symbols=1
+node src/auth.rs#impl AuthService symbol files=0 symbols=1
+node src/auth.rs#verify symbol files=0 symbols=1
+node src/main.rs file files=1 symbols=0
+node src/main.rs#main symbol files=0 symbols=1
+node web/index.ts file files=1 symbols=0
+node web/index.ts#greet symbol files=0 symbols=1
+node web/util.ts file files=1 symbols=0
+node web/util.ts#formatName symbol files=0 symbols=1
+edge app/api.py -> app/service.py IMPORTS=1 candidates=0
+edge app/api.py#login -> app/service.py#UserService CALLS=1 candidates=0
+edge app/api.py#login -> app/service.py#UserService.authenticate CALLS=1 candidates=1
+edge src/auth.rs#AuthService::login -> src/auth.rs#verify CALLS=1 candidates=0
+edge src/auth.rs#impl AuthService -> src/auth.rs#AuthService REFERENCES=1 candidates=0
+edge src/main.rs#main -> src/auth.rs#AuthService::login CALLS=1 candidates=1
+edge src/main.rs#main -> src/auth.rs#AuthService::new CALLS=1 candidates=0
+edge web/index.ts -> web/util.ts IMPORTS=1 candidates=0
+edge web/index.ts#greet -> web/util.ts#formatName CALLS=1 candidates=0
+unresolved=2 external=1
+
+## graph --level file
+node .repomapignore file files=1 symbols=0
+node README.md file files=1 symbols=0
+node app/__init__.py file files=1 symbols=0
+node app/api.py file files=1 symbols=1
+node app/service.py file files=1 symbols=2
+node src/auth.rs file files=1 symbols=5
+node src/main.rs file files=1 symbols=1
+node web/index.ts file files=1 symbols=1
+node web/util.ts file files=1 symbols=1
+edge app/api.py -> app/service.py CALLS=2,IMPORTS=1 candidates=1
+edge src/main.rs -> src/auth.rs CALLS=2 candidates=1
+edge web/index.ts -> web/util.ts CALLS=1,IMPORTS=1 candidates=0
+unresolved=2 external=1
+
+## graph --level module
+node . module files=2 symbols=0
+node app module files=3 symbols=3
+node src module files=2 symbols=6
+node web module files=2 symbols=2
+unresolved=2 external=1
+
+## export --what functions
+path,line,function,kind,lines,complexity,nesting,fan_in,fan_out,flags
+src/main.rs,3,main,function,4,1,0,0,1,
+src/auth.rs,4,AuthService::new,method,3,1,0,1,0,
+src/auth.rs,8,AuthService::login,method,3,1,0,0,1,
+src/auth.rs,13,verify,function,3,1,0,1,0,
+web/index.ts,3,greet,function,3,1,0,0,1,
+web/util.ts,1,formatName,function,3,1,0,1,0,
+app/api.py,4,login,function,2,1,0,0,1,
+app/service.py,2,UserService.authenticate,method,2,1,0,0,0,
+
+## search login
+function login app/api.py:4
+method AuthService::login src/auth.rs:8
+
+## search format
+function formatName web/util.ts:1

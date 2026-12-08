@@ -195,7 +195,9 @@ Selecting a symbol anywhere fills its lineage in History and drives **Flow**
 
 On macOS, `Cmd` replaces `Ctrl`. Settings are stored in `desktop.json` in the
 RepoMap configuration directory. Platform notes are in
-[docs/platforms.md](docs/platforms.md).
+[docs/platforms.md](docs/platforms.md). `repomap-desktop --smoke-test [PROJECT]`
+opens a window, indexes the project, and exits with 0 once the architecture
+view has rendered, which is useful for checking a new machine or package.
 
 ## Configuration
 
@@ -230,6 +232,7 @@ common secret files, and makes no network connections. Read
 - [CLI contract](docs/cli.md)
 - [Platform notes](docs/platforms.md)
 - [Language support](docs/language-support.md)
+- [Benchmarks and methodology](docs/benchmarks.md)
 - [Roadmap](docs/roadmap.md)
 - [Architecture decision records](docs/adr/)
 

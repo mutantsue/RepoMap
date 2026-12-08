@@ -53,3 +53,20 @@ windowing system reports it; **Light** and **Dark** override it.
 
 `REPOMAP_DATA_DIR` and `REPOMAP_CONFIG_DIR` override both, for portable
 installs.
+
+## Verifying the desktop app
+
+`repomap-desktop --smoke-test [PROJECT]` opens a real window, indexes the
+project (the current directory when omitted) on the background task queue,
+renders the architecture view, and exits with status 0 once frames have been
+drawn from the new snapshot, or 1 on any failure or after two minutes. It
+uses the same data directories as a normal run, so point `REPOMAP_DATA_DIR`
+at a scratch directory when trying it.
+
+| Platform | How the GUI is verified on every push |
+|---|---|
+| Linux x64 | `--smoke-test` under Xvfb with Mesa's software renderer |
+| macOS (Apple Silicon) | `--smoke-test` in the runner's desktop session |
+| Windows x64 | Built and unit-tested (including the headless UI tests); hosted runners lack an OpenGL 3 driver, so `--smoke-test` is run by hand before each release |
+
+The CLI suites, including the AT-13 golden comparison, run on all three.

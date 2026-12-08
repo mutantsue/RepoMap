@@ -143,3 +143,13 @@ explicitly.
   packages through `go.mod`, Java packages and static imports, C# namespaces,
   `using` aliases, and partial types, C/C++ include paths with header and
   source pairing, and C++ namespaces and out-of-class member definitions.
+- Synthetic repository generator and benchmark harness (`repomap-bench`),
+  Criterion benchmarks, randomized incremental-equals-full stress test, kill-
+  during-write recovery test, AT-15 security suite (also run with the network
+  blocked), AT-13 golden results on every platform, `repomap-desktop --smoke-
+  test`, and published methodology and results in docs/benchmarks.md.
+
+### Fixed
+
+- Calls inside TypeScript template substitutions (`${...}`) and Python
+  f-string interpolations are now recorded as references.

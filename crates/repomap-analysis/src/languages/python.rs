@@ -23,7 +23,7 @@ impl Extractor for PythonExtractor {
     }
 
     fn version(&self) -> u32 {
-        2
+        3
     }
 
     fn grammar(&self, _path: &Path) -> tree_sitter::Language {
@@ -328,7 +328,15 @@ fn visit_expressions(b: &mut Builder<'_, '_>, node: Node<'_>) {
             "function_definition" | "class_definition" | "decorated_definition" => {
                 visit_statement(b, n, Scope::Function);
             }
-            "lambda" | "comment" | "string" => {}
+            // f-string interpolations are code; the literal parts are not.
+            "string" => {
+                let parts: Vec<_> = n
+                    .named_children(&mut cursor)
+                    .filter(|c| c.kind() == "interpolation")
+                    .collect();
+                stack.extend(parts.into_iter().rev());
+            }
+            "lambda" | "comment" => {}
             _ => {
                 let children: Vec<_> = n.named_children(&mut cursor).collect();
                 stack.extend(children.into_iter().rev());
@@ -431,5 +439,19 @@ def main():
         .unwrap();
         assert!(file.errors.is_empty());
         insta::assert_snapshot!(summary(&file));
+    }
+
+    #[test]
+    fn calls_inside_f_string_interpolations_are_references() {
+        let file = parse_file(
+            Path::new("app/greet.py"),
+            Language::Python,
+            &SourceText::from_bytes(
+                b"def greet(n):\n    return f\"Hi {format_name(n)}, not call_me()\"\n",
+            ),
+        )
+        .unwrap();
+        let names: Vec<_> = file.references.iter().map(|r| r.name()).collect();
+        assert_eq!(names, vec!["format_name"]);
     }
 }

@@ -52,6 +52,7 @@ long-term consequences are recorded as ADRs in [`adr/`](adr/).
 | `repomap-engine` | lib | Application services used by every front end: open/close projects, run and cancel tasks with progress, query API, AI context builder, exporters, file watching. | all library crates |
 | `repomap-cli` | bin `repomap` | Argument parsing, output formatting (text/JSON), exit codes. No business logic. | `engine`, `core` |
 | `repomap-desktop` | lib + bin `repomap-desktop` | Native GUI. Renders engine query results; runs engine tasks on a background task queue with progress and cancellation. No business logic. | `engine`, `core` |
+| `repomap-bench` | lib + bin `repomap-bench` (development only, never shipped) | Deterministic synthetic repository generator, end-to-end benchmark harness, Criterion benchmarks, and the randomized incremental-equals-full stress test. See [benchmarks.md](benchmarks.md). | `engine`, `storage`, `core` |
 
 Dependency rules are enforced by Cargo (crates cannot depend on what they do
 not declare) and by review:

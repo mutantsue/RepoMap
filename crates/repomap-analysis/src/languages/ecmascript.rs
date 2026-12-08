@@ -38,7 +38,7 @@ impl Extractor for EcmaExtractor {
     }
 
     fn version(&self) -> u32 {
-        2
+        3
     }
 
     fn grammar(&self, path: &Path) -> tree_sitter::Language {
@@ -809,7 +809,15 @@ fn expressions(b: &mut Builder<'_, '_>, node: Node<'_>) {
                     });
                 }
             }
-            "comment" | "string" | "template_string" | "regex" => {}
+            // `${...}` substitutions are code; the literal parts are not.
+            "template_string" => {
+                let parts: Vec<_> = n
+                    .named_children(&mut cursor)
+                    .filter(|c| c.kind() == "template_substitution")
+                    .collect();
+                stack.extend(parts.into_iter().rev());
+            }
+            "comment" | "string" | "regex" => {}
             _ => {
                 let children: Vec<_> = n.named_children(&mut cursor).collect();
                 stack.extend(children.into_iter().rev());
@@ -967,5 +975,16 @@ export abstract class UserRepo extends Service implements Repo<User> {
         assert!(file.errors.is_empty(), "{:?}", file.errors);
         assert_eq!(file.declarations[0].qualified_name, "App");
         assert!(file.references.iter().any(|r| r.name() == "go"));
+    }
+
+    #[test]
+    fn calls_inside_template_substitutions_are_references() {
+        let file = parse(
+            "web/greet.ts",
+            Language::TypeScript,
+            "export function greet(n: string) { return `Hi ${formatName(n)}, not callMe()`; }\n",
+        );
+        let names: Vec<_> = file.references.iter().map(|r| r.name()).collect();
+        assert_eq!(names, vec!["formatName"]);
     }
 }

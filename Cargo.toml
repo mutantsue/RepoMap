@@ -19,6 +19,7 @@ repomap-analysis = { path = "crates/repomap-analysis", version = "0.1.0-dev" }
 repomap-storage = { path = "crates/repomap-storage", version = "0.1.0-dev" }
 repomap-history = { path = "crates/repomap-history", version = "0.1.0-dev" }
 repomap-engine = { path = "crates/repomap-engine", version = "0.1.0-dev" }
+repomap-bench = { path = "crates/repomap-bench", version = "0.1.0-dev" }
 
 # External crates. Versions are pinned here when a crate is first used and
 # locked in Cargo.lock. See docs/architecture.md for the planned stack.
@@ -26,6 +27,7 @@ anyhow = "1.0.100"
 assert_cmd = "2.0.17"
 blake3 = "1.8.2"
 clap = { version = "4.6.10", features = ["derive"] }
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 ctrlc = { version = "3.5.0", features = ["termination"] }
 directories = "6.0.0"
 gix = { version = "0.91.0", default-features = false, features = ["sha1", "sha256", "status", "revision", "index", "dirwalk"] }

@@ -40,8 +40,10 @@ crates/
   repomap-engine/    application services shared by CLI and desktop
   repomap-cli/       the `repomap` binary
   repomap-desktop/   the `repomap-desktop` binary (egui)
+  repomap-bench/     synthetic repositories, benchmarks, stress test (not shipped)
 docs/                architecture, data model, CLI contract, roadmap, ADRs
 tests/fixtures/      synthetic repositories used by integration tests
+tests/golden/        normalized results every platform must reproduce (AT-13)
 ```
 
 See [docs/architecture.md](docs/architecture.md) for responsibilities and
@@ -97,6 +99,19 @@ Expectations:
   fixtures in `tests/fixtures/` and golden outputs. Incremental-analysis
   changes must keep the "incremental equals full analysis" property tests
   green.
+- **Golden results.** `crates/repomap-cli/tests/golden.rs` compares the
+  normalized results for `tests/fixtures/basic` with
+  `tests/golden/basic.txt` on every platform. After an intended change,
+  regenerate it with `REPOMAP_BLESS=1 cargo test -p repomap-cli --test
+  golden` and review the diff like code.
+- **Stress and recovery.** The randomized stress test
+  (`crates/repomap-bench/tests/stress.rs`) takes `REPOMAP_STRESS_SEED` and
+  `REPOMAP_STRESS_EDITS` to replay a failure or run longer. The recovery test
+  kills `repomap index` mid-run and must always find the previous snapshot
+  intact.
+- **Performance.** Changes to hot paths are measured with `cargo bench -p
+  repomap-bench` or `cargo run --release -p repomap-bench`, following
+  [docs/benchmarks.md](docs/benchmarks.md).
 - **No panics on user input.** Malformed source, non-UTF-8 paths, permission
   errors, and broken symlinks are diagnostics, not crashes.
 - **Honest output.** Results that are inferred, unresolved, or truncated must be
