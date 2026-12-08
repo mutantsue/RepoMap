@@ -243,7 +243,7 @@ pub struct MetricsReport {
     pub hotspots: Vec<FileMetrics>,
     /// History used for change frequency, when Git was available.
     pub history: Option<HistoryWindow>,
-    /// Why change frequency is missing, when it is.
+    /// Why change frequency is missing or limited, when it is.
     pub history_note: Option<String>,
     /// Comparison with a base, when requested.
     pub comparison: Option<Comparison>,
@@ -449,14 +449,23 @@ fn summarize(measured: &Measured) -> Summary {
 struct Churn {
     window: HistoryWindow,
     files: HashMap<PathBuf, (u32, i64)>,
+    /// The walk reached the boundary of a shallow clone.
+    shallow: bool,
 }
 
 fn churn(git: &GitRepo, start: &str, commits: usize, cancel: &CancellationToken) -> Result<Churn> {
     let log = git
         .log(start, commits.saturating_add(1))
         .map_err(|e| Error::Usage(e.to_string()))?;
-    let truncated = log.len() > commits;
-    let log = &log[..log.len().min(commits)];
+    let mut truncated = log.len() > commits;
+    let mut log = &log[..log.len().min(commits)];
+    // A shallow clone's boundary commit cannot be compared with its
+    // missing parent; the window ends just before it.
+    let boundary = log.iter().position(|c| c.shallow);
+    if let Some(boundary) = boundary {
+        log = &log[..boundary];
+        truncated = true;
+    }
     let mut files: HashMap<PathBuf, (u32, i64)> = HashMap::new();
     let mut merges = 0;
     for commit in log {
@@ -473,7 +482,7 @@ fn churn(git: &GitRepo, start: &str, commits: usize, cancel: &CancellationToken)
     }
     Ok(Churn {
         window: HistoryWindow {
-            head: log.first().map(|c| c.oid.clone()).unwrap_or_default(),
+            head: start.to_owned(),
             commits: log.len(),
             merges,
             oldest: log.iter().map(|c| c.time).min(),
@@ -481,6 +490,7 @@ fn churn(git: &GitRepo, start: &str, commits: usize, cancel: &CancellationToken)
             truncated,
         },
         files,
+        shallow: boundary.is_some(),
     })
 }
 
@@ -629,7 +639,12 @@ pub fn run(
                             file.hotspot = f64::from(changes) * f64::from(file.complexity);
                         }
                     }
-                    (Some(churn.window), None)
+                    let note = churn.shallow.then(|| {
+                        "shallow clone: change frequency covers only the commits present \
+                         (`git fetch --unshallow` fetches the rest)"
+                            .to_owned()
+                    });
+                    (Some(churn.window), note)
                 }
             }
         }

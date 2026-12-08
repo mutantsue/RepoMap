@@ -33,6 +33,10 @@ pub struct CommitInfo {
     pub summary: String,
     /// Committer time, seconds since the epoch.
     pub time: i64,
+    /// The commit sits on the boundary of a shallow clone: its parents are
+    /// not in the repository, so, as Git does, it is reported without
+    /// parents and history ends here.
+    pub shallow: bool,
 }
 
 /// A file renamed or moved between two commits, as Git detects it.
@@ -111,13 +115,23 @@ impl GitRepo {
         Some(to_path(rest))
     }
 
-    fn info(commit: &gix::Commit<'_>) -> Result<CommitInfo> {
+    fn info(&self, commit: &gix::Commit<'_>) -> Result<CommitInfo> {
         let message = commit
             .message()
             .map_err(|e| err("read commit message", e))?;
+        let shallow = self
+            .repo
+            .shallow_commits()
+            .map_err(|e| err("read shallow boundary", e))?
+            .is_some_and(|boundary| boundary.contains(&commit.id));
         Ok(CommitInfo {
             oid: commit.id.to_string(),
-            parents: commit.parent_ids().map(|p| p.to_string()).collect(),
+            parents: if shallow {
+                Vec::new()
+            } else {
+                commit.parent_ids().map(|p| p.to_string()).collect()
+            },
+            shallow,
             summary: message.summary().to_str_lossy().into_owned(),
             time: commit
                 .time()
@@ -133,7 +147,7 @@ impl GitRepo {
             return Ok(None);
         }
         let commit = head.peel_to_commit().map_err(|e| err("peel HEAD", e))?;
-        Self::info(&commit).map(Some)
+        self.info(&commit).map(Some)
     }
 
     /// Resolves a revision (`HEAD~2`, a branch, a tag, an id prefix) to a
@@ -148,7 +162,7 @@ impl GitRepo {
             .map_err(|e| err("read object", e))?
             .peel_to_commit()
             .map_err(|e| err(&format!("`{spec}` is not a commit"), e))?;
-        Self::info(&commit)
+        self.info(&commit)
     }
 
     /// Commits reachable from `spec`, newest first, at most `limit`.
@@ -167,7 +181,7 @@ impl GitRepo {
         for info in walk.take(limit) {
             let info = info.map_err(|e| err("walk commits", e))?;
             let commit = info.object().map_err(|e| err("read commit", e))?;
-            out.push(Self::info(&commit)?);
+            out.push(self.info(&commit)?);
         }
         Ok(out)
     }

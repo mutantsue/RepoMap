@@ -151,5 +151,8 @@ explicitly.
 
 ### Fixed
 
+- Metrics and exports no longer fail in shallow Git clones: history ends at
+  the clone boundary, the change-frequency window is marked truncated, and a
+  note explains why.
 - Calls inside TypeScript template substitutions (`${...}`) and Python
   f-string interpolations are now recorded as references.

@@ -770,6 +770,56 @@ fn watch_streams_json_lines_and_stops_on_timeout() {
 }
 
 #[test]
+fn shallow_clones_end_history_at_the_boundary() {
+    let env = Env::new();
+    let dir = tempfile::tempdir().unwrap();
+    let origin = dir.path().join("origin");
+    std::fs::create_dir_all(&origin).unwrap();
+    git(&origin, &["init", "-q"]);
+    for i in 0..3 {
+        std::fs::write(
+            origin.join("a.py"),
+            format!("def f():\n    return {i}\n\n\ndef g():\n    return f()\n"),
+        )
+        .unwrap();
+        git(&origin, &["add", "."]);
+        git(&origin, &["commit", "-q", "-m", &format!("change {i}")]);
+    }
+    // `--no-local` makes Git honor `--depth` for a clone from a path.
+    git(
+        dir.path(),
+        &[
+            "clone",
+            "-q",
+            "--no-local",
+            "--depth",
+            "1",
+            "origin",
+            "shallow",
+        ],
+    );
+    let path = dir.path().join("shallow");
+    let path = path.to_str().unwrap();
+    env.json(&["index", path]);
+
+    let data = &env.json(&["metrics", path])["data"];
+    assert_eq!(data["history"]["truncated"], true);
+    assert_eq!(data["history"]["commits"], 0);
+    assert!(
+        data["history_note"]
+            .as_str()
+            .unwrap()
+            .contains("shallow clone"),
+        "{data}"
+    );
+    env.cmd()
+        .args(["export", path, "--to", "csv", "--what", "functions"])
+        .assert()
+        .success();
+    env.json(&["diff", path, "--from", "HEAD", "--to", "WORKTREE"]);
+}
+
+#[test]
 fn metrics_reports_complexity_without_git() {
     let env = Env::new();
     let src = tempfile::tempdir().unwrap();
