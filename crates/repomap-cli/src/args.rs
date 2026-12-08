@@ -99,6 +99,32 @@ pub enum Command {
     /// Compare the flow of a symbol between two revisions.
     #[command(name = "flow-diff")]
     FlowDiff(FlowDiffArgs),
+    /// Search files, paths, and symbols, or the code itself.
+    Search(SearchArgs),
+}
+
+/// Arguments of `search`.
+#[derive(Debug, Args)]
+pub struct SearchArgs {
+    /// Project root directory.
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+    /// Text to search for.
+    #[arg(long)]
+    pub query: String,
+    /// Only these kinds: file, function, method, class, struct, ...
+    /// (repeatable, comma-separated).
+    #[arg(long = "kind", value_delimiter = ',', conflicts_with = "code")]
+    pub kinds: Vec<String>,
+    /// Search the text of the analyzed files instead of names and paths.
+    #[arg(long)]
+    pub code: bool,
+    /// Results per page (matching lines with `--code`).
+    #[arg(long, value_name = "N", default_value_t = 20)]
+    pub limit: usize,
+    /// Results to skip.
+    #[arg(long, value_name = "N", default_value_t = 0, conflicts_with = "code")]
+    pub offset: usize,
 }
 
 /// Flow direction.

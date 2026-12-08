@@ -16,6 +16,7 @@ pub mod impact;
 pub mod index;
 pub mod project;
 pub mod retention;
+pub mod search;
 pub mod target;
 
 use std::path::{Path, PathBuf};
@@ -37,6 +38,7 @@ pub use graph::{GraphLevel, GraphRequest, GraphView};
 pub use impact::{ImpactReport, ImpactRequest};
 pub use index::{IncrementalStats, IndexMode, IndexReport, Progress};
 pub use retention::{GcOutcome, PinOutcome};
+pub use search::{CodeSearchReport, SearchReport, SearchRequest};
 pub use target::{EntityRef, Target};
 
 /// One snapshot in a listing.
@@ -311,6 +313,27 @@ impl Engine {
         budget: &Budget,
     ) -> Result<FlowDiffReport> {
         flow::diff(&self.dirs, root, config, request, budget, &budget.cancel)
+    }
+
+    /// Searches files and symbols of the current snapshot by name and path.
+    pub fn search(&self, root: &Path, request: &SearchRequest) -> Result<SearchReport> {
+        let (root, conn, snapshot) = self.current(root)?;
+        drop(conn);
+        let Some(id) = project::find_project(&self.dirs, &root)? else {
+            return Err(repomap_storage::Error::NotIndexed(root).into());
+        };
+        search::names(&ProjectStore::new(&self.dirs, id), snapshot, request)
+    }
+
+    /// Searches the text of the current snapshot's files.
+    pub fn search_code(
+        &self,
+        root: &Path,
+        text: &str,
+        budget: &Budget,
+    ) -> Result<CodeSearchReport> {
+        let (root, conn, snapshot) = self.current(root)?;
+        search::code(&conn, &root, snapshot, text, budget)
     }
 
     /// Finds dependency cycles in the current snapshot.

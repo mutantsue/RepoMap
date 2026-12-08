@@ -628,3 +628,29 @@ fn flow_paths_and_flow_diff() {
     assert_eq!(diff["data"]["removed_edges"][0]["target_name"], "leaf");
     assert_eq!(diff["data"]["removed_nodes"][0]["qualified_name"], "leaf");
 }
+
+#[test]
+fn search_names_and_code() {
+    let env = Env::new();
+    let src = tempfile::tempdir().unwrap();
+    let root = src.path();
+    std::fs::write(
+        root.join("auth.py"),
+        "class AuthService:\n    def login(self):\n        return 'token'\n",
+    )
+    .unwrap();
+    let path = root.to_str().unwrap();
+    env.json(&["index", path]);
+
+    let hits = env.json(&["search", path, "--query", "service"]);
+    assert_eq!(hits["data"]["results"][0]["qualified_name"], "AuthService");
+    assert_eq!(hits["data"]["results"][0]["line"], 1);
+    let methods = env.json(&["search", path, "--query", "log", "--kind", "method"]);
+    assert_eq!(methods["data"]["total"], 1);
+    let code = env.json(&["search", path, "--query", "token", "--code"]);
+    assert_eq!(code["data"]["matches"][0]["line"], 3);
+    env.cmd()
+        .args(["search", path, "--query", "x", "--code", "--kind", "file"])
+        .assert()
+        .code(2);
+}

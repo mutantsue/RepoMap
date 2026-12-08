@@ -22,6 +22,7 @@ pub mod query;
 pub mod records;
 pub mod registry;
 pub mod retention;
+pub mod search;
 pub mod write;
 
 pub use db::SCHEMA_VERSION;
@@ -39,4 +40,7 @@ pub use records::{
 };
 pub use registry::{ProjectRecord, Registry};
 pub use retention::{GcReport, RetentionPolicy};
+pub use search::{
+    SearchHit, SearchPage, SearchQuery, SearchState, search, search_is_current, search_state,
+};
 pub use write::{DeltaCounts, PublishOutcome, WriteOptions};

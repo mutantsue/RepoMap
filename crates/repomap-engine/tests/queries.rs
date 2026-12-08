@@ -485,3 +485,131 @@ fn at08_call_path_change_between_snapshots() {
         "{callers:?}"
     );
 }
+
+fn search(p: &Project, text: &str, kinds: &[&str]) -> repomap_engine::SearchReport {
+    p.engine
+        .search(
+            p.root(),
+            &repomap_engine::SearchRequest {
+                text: text.into(),
+                kinds: kinds.iter().map(|k| (*k).to_owned()).collect(),
+                limit: 10,
+                offset: 0,
+            },
+        )
+        .unwrap()
+}
+
+#[test]
+fn search_names_paths_and_words() {
+    let p = Project::new(&[
+        (
+            "src/auth_service.py",
+            "class AuthService:\n    def login(self):\n        return 1\n",
+        ),
+        (
+            "src/load.py",
+            "def load_graph():\n    return 2\n\n\ndef unload():\n    return 3\n",
+        ),
+    ]);
+    let hits = search(&p, "service", &[]);
+    let names: Vec<_> = hits
+        .results
+        .iter()
+        .map(|r| r.qualified_name.as_str())
+        .collect();
+    assert!(
+        names.contains(&"AuthService"),
+        "camelCase words are indexed: {names:?}"
+    );
+    assert!(hits.results.iter().any(|r| r.kind == "file"), "paths too");
+    assert!(!hits.rebuilt && !hits.stale);
+
+    let first = &search(&p, "load_graph", &[]).results[0];
+    assert_eq!(first.qualified_name, "load_graph");
+    assert_eq!((first.path.as_str(), first.line), ("src/load.py", Some(1)));
+
+    let methods = search(&p, "login", &["method"]);
+    assert_eq!(methods.total, 1);
+    assert_eq!(methods.results[0].qualified_name, "AuthService.login");
+    assert_eq!(search(&p, "login", &["class"]).total, 0);
+    assert_eq!(
+        search(&p, "\"*:", &[]).total,
+        0,
+        "operators are not interpreted"
+    );
+
+    let mut paged = repomap_engine::SearchRequest {
+        text: "src".into(),
+        kinds: Vec::new(),
+        limit: 1,
+        offset: 0,
+    };
+    let page1 = p.engine.search(p.root(), &paged).unwrap();
+    paged.offset = 1;
+    let page2 = p.engine.search(p.root(), &paged).unwrap();
+    assert!(page1.total >= 2);
+    assert_eq!(page1.results.len(), 1);
+    assert_ne!(page1.results[0].entity, page2.results[0].entity);
+}
+
+#[test]
+fn stale_search_index_is_rebuilt_or_labelled() {
+    let p = Project::new(&[("m.py", "def alpha():\n    return 1\n")]);
+    let info = p.engine.info(p.root()).unwrap();
+    let dir = info.index_dir.unwrap();
+    let mark_stale = || {
+        let conn = rusqlite::Connection::open(dir.join("index.sqlite")).unwrap();
+        conn.execute("UPDATE search_state SET generation = 0", [])
+            .unwrap();
+        conn.execute("DELETE FROM search_docs", []).unwrap();
+    };
+
+    mark_stale();
+    let lock = repomap_storage::WriterLock::try_acquire(&dir.join("writer.lock")).unwrap();
+    let busy = search(&p, "alpha", &[]);
+    assert!(busy.stale && !busy.rebuilt);
+    drop(lock);
+
+    let fixed = search(&p, "alpha", &[]);
+    assert!(fixed.rebuilt && !fixed.stale);
+    assert_eq!(fixed.total, 1);
+    assert!(!search(&p, "alpha", &[]).rebuilt, "rebuilt once");
+}
+
+#[test]
+fn code_search_reads_only_unchanged_files() {
+    let mut p = Project::new(&[
+        ("a.py", "def a():\n    return 'Needle here'\n"),
+        ("b.py", "NEEDLE = 1\n"),
+    ]);
+    let found = p
+        .engine
+        .search_code(p.root(), "needle", &Budget::default())
+        .unwrap();
+    assert!(!found.case_sensitive);
+    let spots: Vec<_> = found
+        .matches
+        .iter()
+        .map(|m| (m.path.as_str(), m.line, m.column))
+        .collect();
+    assert_eq!(spots, [("a.py", 2, 13), ("b.py", 1, 1)]);
+    let exact = p
+        .engine
+        .search_code(p.root(), "NEEDLE", &Budget::default())
+        .unwrap();
+    assert_eq!(exact.matches.len(), 1);
+    let limited = p
+        .engine
+        .search_code(p.root(), "needle", &Budget::default().with_paths(1))
+        .unwrap();
+    assert_eq!(limited.truncated, Some(Truncation::Paths));
+
+    p.write("b.py", "NEEDLE = 2\n");
+    let after = p
+        .engine
+        .search_code(p.root(), "needle", &Budget::default())
+        .unwrap();
+    assert_eq!(after.changed_since_snapshot, ["b.py"]);
+    assert_eq!(after.matches.len(), 1);
+}

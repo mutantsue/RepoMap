@@ -780,7 +780,7 @@ fn write_staged(
         params![snapshot_id, generation],
     )?;
     if snapshot.checkout {
-        rebuild_search(tx, snapshot_id, generation, &members)?;
+        crate::search::rebuild(tx, snapshot_id, generation, &members)?;
     }
 
     Ok(PublishOutcome {
@@ -791,37 +791,4 @@ fn write_staged(
         edges: counts.1,
         checkpoint_dropped,
     })
-}
-
-/// Replaces the search documents with the entities of `snapshot`.
-fn rebuild_search(
-    tx: &Transaction<'_>,
-    snapshot: i64,
-    generation: i64,
-    members: &Members,
-) -> Result<()> {
-    tx.execute("DELETE FROM search_docs", [])?;
-    let mut select = tx.prepare_cached(
-        "SELECT v.entity_id, v.name, v.qualified_name, IFNULL(p.display, ''),
-                IFNULL(v.symbol_kind, e.kind)
-         FROM entity_versions v
-         JOIN entities e ON e.id = v.entity_id
-         LEFT JOIN paths p ON p.id = v.path_id
-         WHERE v.id = ?1",
-    )?;
-    let mut insert = tx.prepare_cached(
-        "INSERT INTO search_docs (name, qualified_name, path, kind, entity_id) VALUES (?1, ?2, ?3, ?4, ?5)",
-    )?;
-    for version in &members.entities {
-        let (entity, name, qualified, path, kind): (i64, String, String, String, String) =
-            select.query_row([version], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
-            })?;
-        insert.execute(params![name, qualified, path, kind, entity])?;
-    }
-    tx.execute(
-        "UPDATE search_state SET generation = ?1, snapshot_id = ?2 WHERE id = 1",
-        params![generation, snapshot],
-    )?;
-    Ok(())
 }

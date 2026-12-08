@@ -26,7 +26,7 @@ implemented are listed in the [roadmap](roadmap.md).
 | `repomap flow <path> --symbol <s> --direction callees\|callers [--depth N]` | Static flow from or to a symbol. | v0.4 (available) |
 | `repomap flow <path> --from-symbol <a> --to-symbol <b> [--top-k K]` | Bounded path search between symbols. | v0.4 (available) |
 | `repomap flow-diff <path> --from <rev> --to <rev> --symbol <s>` | Compare flows between snapshots. | v0.4 (available) |
-| `repomap search <path> --query <q> [--kind ...]` | Search files, paths, and symbols. | v0.4 |
+| `repomap search <path> --query <q> [--kind ...] [--code]` | Search files, paths, symbols, and code. | v0.4 (available) |
 | `repomap context <path> --symbol <s> [--include-history] [--include-flow] [--budget N]` | Build an AI context bundle. | v0.4 |
 | `repomap watch <path>` | Watch for changes and update incrementally. | v0.6 |
 | `repomap metrics <path>` | Code health metrics and hotspots. | v0.6 |
@@ -215,6 +215,29 @@ unreachable, relationships added or removed, relationships whose resolution
 or confidence changed, and open ends that appeared or disappeared. When the
 flow changed, it also lists the symbol's callers in the target revision (up
 to two levels), who may observe the difference.
+
+### `search`
+
+`repomap search <path> --query <text> [--kind file,function,...] [--limit N]
+[--offset N]` searches the current snapshot's files and symbols by name,
+qualified name, path, and identifier words (`service` finds `AuthService`,
+`load graph` finds `load_graph`). Every word must match as a prefix; FTS5
+operators in the query are treated as plain text. Exact name matches rank
+first, then relevance with names weighted above qualified names and paths.
+Each result has its kind, qualified name, path, and declaration line. Pages
+are selected with `--limit` (default 20) and `--offset`; the total number of
+matches is always reported.
+
+If the search index does not describe the current snapshot (after a crash or
+an upgrade), it is rebuilt first. When another process holds the writer
+lock, the old results are returned with a `search-index-stale` warning and
+the result is marked truncated.
+
+`--code` searches the text of the files the current snapshot analyzed
+instead, line by line, case-insensitively unless the query contains capital
+letters. Files that changed on disk since the snapshot are skipped and
+reported, so matches always describe the snapshot; `--limit` bounds the
+number of matching lines.
 
 ### `cycles`
 

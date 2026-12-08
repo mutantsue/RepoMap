@@ -73,7 +73,15 @@ impl ProjectStore {
         if !self.exists() {
             return Err(Error::NotIndexed(self.dir.clone()));
         }
-        db::open(&self.index_path(), Access::ReadOnly)
+        match db::open(&self.index_path(), Access::ReadOnly) {
+            // Written by an older version: upgrade it once, under the writer
+            // lock, then read. A busy writer reports `Locked`.
+            Err(Error::NotIndexed(_)) => {
+                drop(self.open_writer()?);
+                db::open(&self.index_path(), Access::ReadOnly)
+            }
+            other => other,
+        }
     }
 
     /// Total size of the index files in bytes.
@@ -140,6 +148,27 @@ mod tests {
         assert!(matches!(store.open_reader(), Err(Error::NotIndexed(_))));
         drop(store.open_writer().unwrap());
         store.open_reader().unwrap();
+    }
+
+    #[test]
+    fn readers_upgrade_older_indexes() {
+        let (_data, store) = store();
+        std::fs::create_dir_all(store.dir()).unwrap();
+        {
+            let conn = Connection::open(store.index_path()).unwrap();
+            conn.execute_batch(include_str!("schema/v1.sql")).unwrap();
+            conn.execute_batch(
+                "INSERT INTO meta (key, value) VALUES ('schema_version', '1');
+                 INSERT INTO search_state (id, generation) VALUES (1, 0);",
+            )
+            .unwrap();
+        }
+        let conn = store.open_reader().unwrap();
+        assert_eq!(db::schema_version(&conn).unwrap(), db::SCHEMA_VERSION);
+        let writer = store.open_writer().unwrap();
+        drop(conn);
+        // With the writer busy, an outdated index cannot be upgraded.
+        drop(writer);
     }
 
     #[test]

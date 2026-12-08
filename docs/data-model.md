@@ -49,9 +49,11 @@ Branches are handled as a DAG: a merge snapshot has one row per parent in
 `snapshot_parents`, with a delta per parent. Branch state is never inferred
 from timestamps alone.
 
-## Tables (schema v1)
+## Tables (schema v2)
 
-The authoritative DDL is `crates/repomap-storage/src/schema/v1.sql`.
+The authoritative DDL is `crates/repomap-storage/src/schema/v1.sql` plus the
+migrations after it (`v2.sql`: search documents with identifier words and
+lines).
 
 Types are SQLite affinities. `id` columns are `INTEGER PRIMARY KEY` unless
 stated. Blob hashes are 32-byte BLAKE3.
@@ -218,13 +220,21 @@ snapshot's `file_states` references are pruned during cleanup.
 ### Search
 
 ```sql
-search_docs USING fts5(name, qualified_name, path, kind, entity_id UNINDEXED,
+search_docs USING fts5(name, qualified_name, path, kind, terms,
+                       entity_id UNINDEXED, line UNINDEXED,
                        tokenize='unicode61 remove_diacritics 2')
 search_state(generation INTEGER, snapshot_id INTEGER)
 ```
 
-The search index is tied to a snapshot `generation`. If they disagree after a
-crash, the index is rebuilt or results are labelled as stale (AT-10).
+One document per entity of the current snapshot. `terms` holds the words of
+the qualified name split at case and digit boundaries (`AuthService` →
+`auth service`), so partial words find camel-case names. The documents are
+replaced in the same transaction that publishes a snapshot, and
+`search_state` records the generation they describe. A reader that finds a
+different generation (after a crash or a schema upgrade) rebuilds the
+documents when the writer lock is free, or serves the old ones labelled as
+stale (AT-10). User text is never passed to FTS5 as syntax: every word
+becomes a quoted prefix term.
 
 ## Reconstruction
 
@@ -284,6 +294,7 @@ queries do not replay deltas.
 ## Versioning
 
 - `meta.schema_version` is checked on open. Older schemas are migrated forward
-  in a transaction; newer schemas are refused with a clear error.
+  in a transaction, also when the first access is a read (the reader takes
+  the writer lock briefly); newer schemas are refused with a clear error.
 - Each extractor and resolver has its own version number. Changing one marks
   affected entities for re-analysis instead of mixing outputs silently.

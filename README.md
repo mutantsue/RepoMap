@@ -61,7 +61,7 @@ code modification, being an IDE, or presenting static analysis as runtime tracin
 | Impact analysis with evidence paths and related tests | `impact` | Impact | available (CLI) |
 | Cycle detection (SCC) | `cycles` | Dependencies | available (CLI) |
 | Static flow tracing, path search, and flow diff | `flow`, `flow-diff` | Flow | available (CLI) |
-| Search | `search` | Search | planned (v0.4) |
+| Search: names, paths, camel-case words, and code text | `search` | Search | available (CLI) |
 | AI context builder | `context` | AI Context | planned (v0.4) |
 | File watching | `watch` | background | planned (v0.6) |
 | Code health metrics and Git hotspots | `metrics` | Code Health, Git | planned (v0.6) |

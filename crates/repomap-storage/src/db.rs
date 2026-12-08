@@ -8,7 +8,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use crate::error::{Error, Result};
 
 /// Ordered schema migrations. Index `i` upgrades version `i` to `i + 1`.
-const MIGRATIONS: &[&str] = &[include_str!("schema/v1.sql")];
+const MIGRATIONS: &[&str] = &[include_str!("schema/v1.sql"), include_str!("schema/v2.sql")];
 
 /// Newest schema version this build understands.
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -174,8 +174,9 @@ mod tests {
     fn fts5_is_available() {
         let conn = open_in_memory().unwrap();
         conn.execute(
-            "INSERT INTO search_docs (name, qualified_name, path, kind, entity_id)
-             VALUES ('AuthService', 'app.auth.AuthService', 'src/auth.ts', 'class', 1)",
+            "INSERT INTO search_docs (name, qualified_name, path, kind, terms, entity_id)
+             VALUES ('AuthService', 'app.auth.AuthService', 'src/auth.ts', 'class',
+                     'app auth auth service', 1)",
             [],
         )
         .unwrap();

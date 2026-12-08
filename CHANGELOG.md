@@ -94,3 +94,9 @@ explicitly.
   top-K path search between two symbols) and `repomap flow-diff` (reachable
   entities, relationships, and open ends that changed between two revisions,
   with the callers that may observe the change).
+- `repomap search`: files and symbols by name, qualified name, path, and
+  camel-case identifier words, with kind filters, paging, and declaration
+  lines; `--code` searches the text of analyzed files that still match the
+  snapshot. The search index is checked against the current snapshot
+  generation and rebuilt (or labelled stale) when it is out of date. Schema
+  v2; readers upgrade older indexes.
