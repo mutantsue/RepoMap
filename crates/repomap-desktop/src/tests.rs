@@ -124,7 +124,7 @@ fn opens_indexes_and_browses_a_project() {
     let mut harness = Harness::new();
     let project_dir = tempfile::tempdir().unwrap();
     sample_project(project_dir.path());
-    let root = project_dir.path().canonicalize().unwrap();
+    let root = repomap_core::paths::canonical_root(project_dir.path()).unwrap();
 
     harness.app.open_project(project_dir.path().to_path_buf());
     assert!(harness.app.busy());
@@ -418,7 +418,7 @@ fn select_symbol(harness: &mut Harness, path: &str, name: &str) {
 fn history_changes_flow_impact_and_context_views() {
     let mut harness = Harness::new();
     let project = tempfile::tempdir().unwrap();
-    let root = project.path().canonicalize().unwrap();
+    let root = repomap_core::paths::canonical_root(project.path()).unwrap();
     sample_project(&root);
     git(&root, &["init", "-q"]);
     git(&root, &["add", "-A"]);
