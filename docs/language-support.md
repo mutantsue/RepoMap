@@ -40,3 +40,46 @@ The following are recorded as candidates or unresolved boundaries, never as
 certain edges: dynamic dispatch, reflection, dependency injection, callbacks
 registered at runtime, event buses, string-based imports, `eval`, and
 generated code that is not present on disk.
+
+## Resolution
+
+Every import and reference becomes an edge; nothing is dropped. Each edge
+carries a resolution state, a confidence grade, and a short evidence string
+(for example ``glob re-export in src/lib/util.ts`` or
+``module not found: ./nowhere``).
+
+| Confidence | Meaning |
+|---|---|
+| exact | Determined syntactically: a declaration in the same file, containment, a module path. |
+| high | Bound through an explicit import to an exported declaration, or a `self`/`this` member. |
+| medium | Bound through a glob import or re-export chain, to a non-exported target, or to the only declaration with that name. |
+| low | One of several same-named declarations (at most 10; more is recorded as unresolved). |
+
+Module resolution per language:
+
+- **Rust**: crate names from `Cargo.toml` (`[lib] name` or `[package] name`),
+  falling back to the directory above `src/`. Paths anchored at `crate`,
+  `self`, `super`, a child module, or a workspace crate are followed to the
+  deepest module file; the remainder is an item path inside it (inline
+  modules, `Type::method`). Other crates and `std` are external.
+- **Python**: source roots are the project root and any `src/` directory.
+  Relative imports climb from the importing package. `from pkg import name`
+  prefers a submodule `pkg.name` over an attribute. Directories without
+  `__init__.py` act as namespace packages. Top-level names that match no
+  project module are external.
+- **JavaScript / TypeScript**: relative specifiers probe `.ts`, `.tsx`,
+  `.d.ts`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`, then `index.*`; a
+  `.js` specifier also matches its `.ts` source. `compilerOptions.paths` and
+  `baseUrl` from the root `tsconfig.json` (or `jsconfig.json`, comments and
+  trailing commas allowed) apply to non-relative specifiers. Everything else
+  is an external package (`@scope/name` or `name`; `node:` is stripped).
+
+Bare names are looked up in enclosing function scopes, then in the file, then
+through imports and glob imports. Sibling methods are only reached through
+`self`, `this`, `cls`, or `Self::`. A call on a value of unknown type falls
+back to same-named functions and methods in the same language family, as
+candidates.
+
+Each result also records the inputs it depended on (a name in a file, any
+file's declaration of a name, a module specifier, a file, or a configuration
+file), so incremental analysis re-resolves only what a change can affect.

@@ -46,3 +46,9 @@ explicitly.
 - Python, JavaScript, and TypeScript (including TSX) extractors: declarations,
   ES module and CommonJS imports and re-exports, Python absolute and relative
   imports, call sites, inheritance, and type references.
+- Project-wide resolver for Rust (crate and module tree from `Cargo.toml`),
+  Python (packages, relative imports, namespace packages, `src/` roots), and
+  JavaScript/TypeScript (extension probing, `index` files, `tsconfig`
+  `paths`/`baseUrl`). Every reference becomes an edge with resolution state,
+  confidence grade, and evidence; ambiguous names become bounded candidates;
+  resolution dependencies are recorded.

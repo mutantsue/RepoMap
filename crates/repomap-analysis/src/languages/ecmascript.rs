@@ -534,19 +534,25 @@ fn export_statement(b: &mut Builder<'_, '_>, node: Node<'_>, scope: Scope) {
     let source = node
         .child_by_field_name("source")
         .and_then(|s| string_literal(ctx, s));
-    if let Some(decl) = node.child_by_field_name("declaration") {
-        statement(b, decl, scope, true);
-        return;
-    }
     let is_default = (0..node.child_count())
         .filter_map(|i| node.child(i as u32))
         .any(|c| c.kind() == "default");
+    if let Some(decl) = node.child_by_field_name("declaration") {
+        if is_default && let Some(name) = ctx.field_text(decl, "name") {
+            default_alias(b, node, name);
+        }
+        statement(b, decl, scope, true);
+        return;
+    }
     if is_default {
         if let Some(value) = node.child_by_field_name("value") {
             if is_function(value) || value.kind() == "class" {
                 let name = value
                     .child_by_field_name("name")
                     .map_or("default", |n| ctx.text(n));
+                if name != "default" {
+                    default_alias(b, node, name);
+                }
                 if value.kind() == "class" {
                     class(b, value, name, true);
                 } else {
@@ -616,6 +622,21 @@ fn export_statement(b: &mut Builder<'_, '_>, node: Node<'_>, scope: Scope) {
             ImportKind::Named
         },
         names,
+        reexport: true,
+        span: span(node),
+    });
+}
+
+/// `export default function handler` is importable as `default` and is
+/// still `handler` locally.
+fn default_alias(b: &mut Builder<'_, '_>, node: Node<'_>, name: &str) {
+    b.import(Import {
+        module: String::new(),
+        kind: ImportKind::Named,
+        names: vec![ImportedName {
+            name: name.to_owned(),
+            alias: Some("default".to_owned()),
+        }],
         reexport: true,
         span: span(node),
     });

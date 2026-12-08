@@ -1,0 +1,26 @@
+---
+source: crates/repomap-analysis/src/resolve/tests.rs
+expression: render(&graph)
+---
+CALLS src/auth.rs#login -> src/lib.rs#helper [resolved medium] `helper` in src/lib.rs
+CALLS src/auth.rs#login -> src/store/cache.rs#Cache::new [resolved high] `Cache` in src/store/cache.rs
+CALLS src/auth.rs#login -> src/store/mod.rs#Store::check [candidates medium n=1] only declaration named `check`
+CALLS src/auth.rs#login -> src/store/mod.rs#Store::open [resolved high] `Store` in src/store/mod.rs
+CALLS src/auth.rs#login -> external:builtin:Some [external high] outside the project
+CALLS src/auth.rs#login -> external:std::collections::HashMap::new [external high] outside the project
+CALLS src/auth.rs#login -> unresolved:missing_fn [unresolved low] no declaration named `missing_fn` in scope
+CALLS src/lib.rs#run -> src/auth.rs#login [resolved high] `login` in src/auth.rs (module path)
+CALLS src/lib.rs#run -> src/lib.rs#helper [resolved exact] declared in this file
+CALLS src/store/mod.rs#Store::check -> src/store/mod.rs#Store::audit [resolved high] member of `Store`
+CALLS src/store/mod.rs#Store::open -> src/store/mod.rs#Store::default_store [resolved exact] declared in this file
+REFERENCES src/auth.rs#login -> src/store/mod.rs#Store [resolved high] `Store` in src/store/mod.rs
+REFERENCES src/store/cache.rs#impl Cache -> src/store/cache.rs#Cache [resolved exact] declared in this file
+REFERENCES src/store/mod.rs#impl Store -> src/store/mod.rs#Store [resolved exact] declared in this file
+IMPORTS src/auth.rs -> src/lib.rs [resolved exact] module path
+IMPORTS src/auth.rs -> src/store/cache.rs [resolved exact] module path
+IMPORTS src/auth.rs -> src/store/mod.rs [resolved exact] module path
+IMPORTS src/auth.rs -> external:std::collections [external high] outside the project
+EXPORTS src/lib.rs -> src/store/mod.rs [resolved exact] module path
+CONTAINS src/lib.rs -> src/auth.rs [resolved exact] module path
+CONTAINS src/lib.rs -> src/store/mod.rs [resolved exact] module path
+CONTAINS src/store/mod.rs -> src/store/cache.rs [resolved exact] module path

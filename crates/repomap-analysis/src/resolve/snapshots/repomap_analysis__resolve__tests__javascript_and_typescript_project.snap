@@ -1,0 +1,21 @@
+---
+source: crates/repomap-analysis/src/resolve/tests.rs
+expression: render(&graph)
+---
+CALLS src/api.js#fetchUser -> external:path.join [external high] outside the project
+CALLS src/api.js#handler -> src/api.js#fetchUser [resolved exact] declared in this file
+CALLS src/index.ts#main -> src/api.js#fetchUser [resolved high] `fetchUser` in src/api.js
+CALLS src/index.ts#main -> src/api.js#handler [resolved medium] `handler` in src/api.js (re-exported by src/api.js)
+CALLS src/index.ts#main -> src/lib/format.ts#format [resolved medium] glob re-export in src/lib/util.ts
+CALLS src/index.ts#main -> src/lib/util.ts#Logger [resolved high] `Logger` in src/lib/util.ts
+CALLS src/index.ts#main -> src/lib/util.ts#Logger.write [candidates medium n=1] only declaration named `write`
+CALLS src/index.ts#main -> external:builtin:console.log [external high] outside the project
+CALLS src/index.ts#main -> unresolved:unknownThing [unresolved low] no declaration named `unknownThing` in scope
+CALLS src/lib/format.ts#format -> external:builtin:String [external high] outside the project
+CALLS src/lib/util.ts#Logger.write -> src/lib/util.ts#Logger.flush [resolved high] member of `Logger`
+IMPORTS src/api.js -> external:path [external high] outside the project
+IMPORTS src/index.ts -> src/api.js [resolved exact] module path
+IMPORTS src/index.ts -> src/lib/util.ts [resolved exact] module path
+IMPORTS src/index.ts -> external:react [external high] outside the project
+IMPORTS src/index.ts -> unresolved:./nowhere [unresolved low] module not found: ./nowhere
+EXPORTS src/lib/util.ts -> src/lib/format.ts [resolved exact] module path

@@ -1,0 +1,24 @@
+---
+source: crates/repomap-analysis/src/resolve/tests.rs
+expression: render(&graph)
+---
+CALLS app/service.py#UserService._load -> external:builtin:len [external high] outside the project
+CALLS app/service.py#UserService.find -> app/helpers.py#audit [resolved high] `audit` in app/helpers.py
+CALLS app/service.py#UserService.find -> app/models.py#User [resolved high] `User` in app/models.py
+CALLS app/service.py#UserService.find -> app/service.py#UserService._load [resolved high] member of `UserService`
+CALLS app/service.py#UserService.find -> external:os.path.join [external high] outside the project
+CALLS main.py#main -> app/helpers.py#audit [resolved high] `audit` in app/helpers.py
+CALLS main.py#main -> app/models.py#User [resolved high] `User` in app/models.py
+CALLS main.py#main -> app/service.py#UserService [resolved medium] `UserService` in app/service.py (re-exported by app/__init__.py)
+CALLS main.py#main -> app/service.py#UserService.find [candidates medium n=1] only declaration named `find`
+REFERENCES app/service.py#UserService.find -> app/models.py#User [resolved high] `User` in app/models.py
+IMPORTS app/__init__.py -> app/service.py [resolved exact] module path
+IMPORTS app/service.py -> app/__init__.py [resolved exact] module path
+IMPORTS app/service.py -> app/helpers.py [resolved exact] module path
+IMPORTS app/service.py -> app/models.py [resolved exact] module path
+IMPORTS app/service.py -> external:os [external high] outside the project
+IMPORTS app/service.py -> unresolved:.missing [unresolved low] module not found: .missing
+IMPORTS main.py -> app/__init__.py [resolved exact] module path
+IMPORTS main.py -> app/models.py [resolved exact] module path
+INHERITS app/models.py#User -> app/models.py#Base [resolved exact] declared in this file
+INHERITS app/service.py#UserService -> app/models.py#Base [resolved high] `Base` in app/models.py

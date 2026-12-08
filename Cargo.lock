@@ -2295,6 +2295,8 @@ dependencies = [
  "insta",
  "repomap-core",
  "serde",
+ "serde_json",
+ "toml",
  "tree-sitter",
  "tree-sitter-javascript",
  "tree-sitter-python",
