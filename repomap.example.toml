@@ -11,6 +11,10 @@
 respect_gitignore = true
 follow_symlinks = false        # when true, links must stay inside the project
 max_file_size_mb = 10
+# Globs relative to the project root. A pattern applies at any depth unless it
+# starts with `/`. Built-in secret patterns (.env, *.pem, *.key, SSH keys, ...)
+# are always excluded in addition to this list. `.repomapignore` files use
+# gitignore syntax and are always honoured.
 exclude = [
   ".git/**",
   "node_modules/**",

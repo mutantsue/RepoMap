@@ -38,7 +38,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ planned
 | # | Commit | Scope | Delivers | Status |
 |---|---|---|---|---|
 | 4 | `feat(core): add domain model, configuration, and platform paths` | Entity/edge/snapshot/span/diagnostic types, `Budget`, `CancellationToken`, TOML config with defaults and validation, layered config (user → project → CLI), data directories per OS | FR-01 foundations, PRD §14 config | ✅ |
-| 5 | `feat(core): implement repository scanner` | `ignore` parallel walk, `.repomapignore`, excludes, binary sniffing, size limit, secret patterns, symlink policy with escape and cycle detection, permission diagnostics, BLAKE3 hashing, Unicode/CRLF/BOM fixtures | FR-02, part of AT-15 | ⬜ |
+| 5 | `feat(core): implement repository scanner` | `ignore` parallel walk, `.repomapignore`, excludes, binary sniffing, size limit, secret patterns, symlink policy with escape and cycle detection, permission diagnostics, BLAKE3 hashing, Unicode/CRLF/BOM fixtures | FR-02, part of AT-15 | ✅ |
 | 6 | `feat(storage): add SQLite temporal schema v1 and migrations` | Schema from data-model.md, migration runner, WAL pragmas, project registry, per-project writer lock, staging tables, `GraphRead` skeleton | Storage base for every later milestone | ⬜ |
 | 7 | `feat(cli): add scan, info, doctor, and cache clear commands` | clap command tree with global options, text/JSON output envelope, exit codes, stdout/stderr split, contract tests (`assert_cmd`), cross-OS fixture scan in CI | **v0.1 gate** | ⬜ |
 

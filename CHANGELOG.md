@@ -28,3 +28,7 @@ explicitly.
   lineage relations, spans), language detection, diagnostics, budgets with
   cancellation and truncation markers, layered and validated configuration,
   and per-OS data directories.
+- Repository scanner: parallel streaming walk honouring .gitignore and
+  .repomapignore, configurable excludes, always-on secret patterns, binary and
+  size limits, safe symlink handling (no escape, loop detection), permission
+  diagnostics, BLAKE3 hashing, and BOM/CRLF/non-UTF-8 aware source decoding.
