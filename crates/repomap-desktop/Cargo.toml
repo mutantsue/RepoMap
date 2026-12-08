@@ -16,6 +16,7 @@ path = "src/main.rs"
 
 [dependencies]
 eframe.workspace = true
+image.workspace = true
 repomap-core.workspace = true
 repomap-engine.workspace = true
 rfd.workspace = true

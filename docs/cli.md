@@ -30,7 +30,8 @@ implemented are listed in the [roadmap](roadmap.md).
 | `repomap context <path> --symbol <s> [--include-history] [--include-flow] [--budget N]` | Build an AI context bundle. | v0.4 (available) |
 | `repomap watch <path> [--no-initial-update]` | Watch for changes and update incrementally. | v0.6 (available) |
 | `repomap metrics <path> [--rev <rev>] [--compare <rev>] [--scope <dir>]` | Code health metrics, change frequency, and hotspots. | v0.6 (available) |
-| `repomap export <path> --format markdown\|json\|mermaid\|csv\|dot\|graphml` | Export graphs and reports. | v0.6 |
+| `repomap export <path> --to markdown\|json\|mermaid\|csv\|dot\|graphml [--what graph\|functions\|files]` | Export graphs and metric tables as documents. | v0.6 (available) |
+| `repomap open <path> --file <path> [--line N] \| --symbol <s>` | Open a file or symbol in the external editor at its line. | v0.6 (available) |
 
 ### `index`
 
@@ -339,6 +340,51 @@ Metrics are stored with every symbol version, so any snapshot can be measured
 without parsing again. Snapshots made by versions before 0.6 have no
 complexity; their functions are counted as `unmeasured` and left out of
 comparisons (run `update` to measure the current one).
+
+### `export`
+
+`repomap export <path> --to <format> [--what graph|functions|files]` writes a
+document to stdout, or to a file with the global `--output <file>`. Formats:
+`markdown`, `json`, `mermaid`, `csv`, `dot`, and `graphml`.
+
+- **`--what graph`** (default) exports the same bounded graph as `graph`:
+  `--level` (default `file`), `--focus`, `--depth`, `--max-nodes`,
+  `--external`, and `--kind` work as they do there. Mermaid writes a
+  `flowchart`; Markdown embeds that chart followed by node and relationship
+  tables; CSV lists one relationship per row; DOT and GraphML keep node
+  kinds, symbol counts, relationship kinds, and weights as attributes.
+  Relationships made only of unresolved candidates are dashed (Mermaid
+  `-.->`, DOT `style=dashed`) or carry `candidate=true`. When the node limit
+  cut the graph, a warning is printed and the exit code is `2`.
+- **`--what functions`** and **`--what files`** export the complete function
+  and file tables of `metrics` (no row limit; `--scope` narrows to a
+  directory) as `markdown`, `csv`, or `json`. CSV columns:
+  - functions: `path,line,function,kind,lines,complexity,nesting,fan_in,fan_out,flags`
+  - files: `path,language,lines,functions,complexity,max_complexity,fan_in,fan_out,changes,last_change,hotspot`
+
+CSV uses CRLF line endings and RFC 4180 quoting. With `--format json` the
+envelope's `data` holds the format, the subject, the snapshot, item and edge
+counts, `truncated`, and the document in `content`. The desktop app also
+exports the graph as SVG and PNG (**Project → Export…**, `Ctrl+Shift+E`).
+
+### `open`
+
+`repomap open <path> --file <path> [--line N]` or `repomap open <path>
+--symbol <s>` starts the external editor at the file and line (a symbol opens
+at its declaration). Files must be inside the project: absolute paths, `..`,
+and symbolic links that leave the project are refused. The editor is chosen
+from, in order: `--editor`, `editor.command` in the configuration, `VISUAL`,
+`EDITOR`, and the system opener (`xdg-open`, `open`, or `explorer`), which
+cannot jump to a line.
+
+A command may use `{file}`, `{line}`, and `{column}` placeholders, for
+example `editor.command = "myeditor --line {line} {file}"`. Without
+placeholders, the line syntax of well-known editors is added automatically:
+`code`/`codium`/`cursor` (`--goto file:line:column`), `subl`, `zed`, `hx`
+(`file:line`), JetBrains IDEs (`--line N file`), `vim`, `nvim`, `nano`,
+`emacs` (`+N file`), `mate`, `kate` (`-l N`), and Notepad++ (`-nN`). The
+command is split like a shell would split words, but no shell runs it.
+`--dry-run` prints the program and arguments without starting anything.
 
 ### `cycles`
 

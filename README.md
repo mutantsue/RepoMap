@@ -67,7 +67,8 @@ code modification, being an IDE, or presenting static analysis as runtime tracin
 | AI context builder (ranked, budgeted, secret-redacted, previewable) | `context` | AI Context | available |
 | File watching (debounced, filtered, rescan on missed events, live configuration reload) | `watch` | Project → Watch for changes | available |
 | Code health metrics (size, complexity, nesting, fan-in/out, flags), change frequency, hotspots, branch comparison | `metrics` | Code Health, Git | available |
-| Export (Markdown, JSON, Mermaid, CSV, DOT, GraphML) | `export` | Export | planned (v0.6) |
+| Export (Markdown, JSON, Mermaid, CSV, DOT, GraphML; SVG and PNG from the desktop app) | `export` | Project → Export… | available |
+| Open in the external editor at the line | `open` | Open in editor (`Ctrl+E`) | available |
 
 ## Language support
 
@@ -139,12 +140,9 @@ repomap doctor
 repomap cache clear ./project --yes
 repomap watch ./project
 repomap metrics ./project --compare main
-```
-
-Planned (see the [roadmap](docs/roadmap.md)):
-
-```bash
-repomap export ./project --format mermaid
+repomap export ./project --to mermaid --level module
+repomap export ./project --to csv --what functions --output functions.csv
+repomap open ./project --symbol AuthService
 ```
 
 All commands support `--format json` with a versioned schema, keep data on
@@ -169,8 +167,10 @@ the choice is remembered.
 | `Ctrl+1` … `Ctrl+9` | Overview, Search, Symbols, Architecture, Code, Changes, History, Flow, Impact |
 | `Ctrl+Shift+H`, `Ctrl+Shift+G`, `Ctrl+Shift+A` | Code Health, Git, AI Context |
 | `Ctrl+F` | Search |
+| `Ctrl+E` | Open the selection in the external editor |
+| `Ctrl+Shift+E` | Export the graph or a table |
 | `Ctrl+I` | Show or hide the inspector |
-| `Ctrl+,` | Settings (theme, interface scale, recent projects) |
+| `Ctrl+,` | Settings (theme, interface scale, external editor, recent projects) |
 | `Ctrl+W` | Close project |
 | `Esc` | Cancel running tasks |
 | `F1` | List all shortcuts |

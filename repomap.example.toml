@@ -60,6 +60,9 @@ complex_function = 10          # cyclomatic complexity at which a function is fl
 deep_nesting = 4               # control-structure depth at which a function is flagged
 history_commits = 500          # commits read for change frequency; 0 turns hotspots off
 
+[editor]
+command = ""                   # e.g. "code", "idea", or "my-editor --line {line} {file}"; empty: $VISUAL/$EDITOR
+
 [privacy]
 telemetry = false              # there is no telemetry; reserved and always false
 network_access = false

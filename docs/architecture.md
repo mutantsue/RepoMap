@@ -182,6 +182,22 @@ first-parent tree diffs of the newest `metrics.history_commits` commits
 (merges skipped), and hotspots (`changes × complexity`). A comparison
 measures two snapshots and matches functions by entity id.
 
+### Export and editor integration
+
+`engine::export` renders documents from query results that already exist:
+the bounded `GraphView` (Markdown with Mermaid, Mermaid, CSV, DOT, GraphML)
+and the metrics tables (Markdown, CSV, JSON). Rendering is pure and
+deterministic (nodes and edges keep query order, ids are positional, every
+format escapes its own special characters), so the same snapshot always
+produces the same bytes. The desktop app renders SVG from its laid-out
+graph model and PNG from a screenshot of the graph canvas.
+
+`engine::editor` turns an editor command into a `Launch` (program, arguments,
+where the command came from, whether it can jump to a line) from
+`{file}`/`{line}`/`{column}` templates or the known syntax of common editors,
+after confining the path to the project root. Planning is separate from
+starting, so `--dry-run` and the tests never start a process.
+
 ## Desktop application
 
 The desktop app (`repomap-desktop`) is a thin presentation layer over the
@@ -225,6 +241,10 @@ same `Engine` as the CLI:
 - **AI context.** The view previews a bundle (sections, reasons, token
   estimates, omissions) without reading source, and builds and renders it
   only on request; redactions are reported before copying.
+- **Export and editor.** **Export…** writes graph documents and SVG directly
+  from the loaded graph, PNG from a screenshot of the canvas region, and
+  metric tables through a background task. **Open in editor** (`Ctrl+E`)
+  uses the editor from Settings, else the engine's normal choice.
 - **Testing.** The interface is exercised headlessly with
   `egui::Context::run_ui` against temporary data directories.
 
@@ -245,7 +265,7 @@ same `Engine` as the CLI:
 | Concern | Mechanism |
 |---|---|
 | Read-only source | Files opened with read-only options; no API in `core` writes under the project root. |
-| No code execution | No process spawning in library crates. `doctor` only inspects the environment. |
+| No code execution | The only process ever started is the external editor (`engine::editor`), on explicit request: a program and argument list without a shell, null standard streams, for a file confined to the project. `doctor` only inspects the environment. |
 | No network | `gix` built without network client features (enforced by `deny.toml` feature bans); networking and TLS crates banned outright. RepoMap only reads repositories. |
 | Link escape | Canonicalized targets checked against the canonical root. |
 | Secrets | Default exclude patterns; AI context runs a secret scanner before preview. |

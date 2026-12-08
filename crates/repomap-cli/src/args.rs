@@ -107,6 +107,98 @@ pub enum Command {
     Watch(WatchArgs),
     /// Code health metrics, change frequency, and hotspots.
     Metrics(MetricsArgs),
+    /// Write a graph or a code health table as Markdown, JSON, Mermaid,
+    /// CSV, DOT, or GraphML.
+    Export(ExportArgs),
+    /// Open a file or a symbol's declaration in the external editor.
+    Open(OpenArgs),
+}
+
+/// Document formats of `export`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ExportTo {
+    /// Markdown tables (graphs also embed a Mermaid diagram).
+    Markdown,
+    /// JSON.
+    Json,
+    /// Mermaid flowchart.
+    Mermaid,
+    /// Comma-separated values; graphs export their edges.
+    Csv,
+    /// Graphviz DOT.
+    Dot,
+    /// GraphML.
+    Graphml,
+}
+
+/// What `export` writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ExportWhat {
+    /// The dependency graph (`--level`, `--focus`, `--depth`).
+    Graph,
+    /// The code health table of functions.
+    Functions,
+    /// The code health table of files.
+    Files,
+}
+
+/// Arguments of `export`.
+#[derive(Debug, Args)]
+pub struct ExportArgs {
+    /// Project root directory.
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+    /// Document format.
+    #[arg(long, value_enum, value_name = "FORMAT")]
+    pub to: ExportTo,
+    /// What to export.
+    #[arg(long, value_enum, default_value_t = ExportWhat::Graph)]
+    pub what: ExportWhat,
+    /// Graph aggregation level.
+    #[arg(long, value_enum, default_value_t = Level::File)]
+    pub level: Level,
+    /// Node id or path prefix to centre the graph on.
+    #[arg(long, value_name = "NODE")]
+    pub focus: Option<String>,
+    /// Hops from the focus node (default from `graph.default_depth`).
+    #[arg(long, value_name = "N")]
+    pub depth: Option<u32>,
+    /// Maximum graph nodes (default from `graph.max_visible_nodes`).
+    #[arg(long, value_name = "N")]
+    pub max_nodes: Option<usize>,
+    /// Show imported external packages as graph nodes.
+    #[arg(long)]
+    pub external: bool,
+    /// Relationship kinds in the graph (all but containment by default).
+    #[arg(long = "kind", value_enum, value_name = "KIND")]
+    pub kinds: Vec<Relation>,
+    /// Tables: only files under this project-relative path.
+    #[arg(long, value_name = "PATH")]
+    pub scope: Option<PathBuf>,
+}
+
+/// Arguments of `open`.
+#[derive(Debug, Args)]
+#[command(group(clap::ArgGroup::new("target").required(true).args(["file", "symbol"])))]
+pub struct OpenArgs {
+    /// Project root directory.
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+    /// Project-relative file path.
+    #[arg(long, value_name = "PATH")]
+    pub file: Option<String>,
+    /// Line in the file.
+    #[arg(long, value_name = "N", requires = "file")]
+    pub line: Option<u32>,
+    /// Symbol: name, qualified name, or `id:<entity_id>`.
+    #[arg(long, value_name = "SYMBOL")]
+    pub symbol: Option<String>,
+    /// Editor command for this run (overrides `editor.command`).
+    #[arg(long, value_name = "COMMAND")]
+    pub editor: Option<String>,
+    /// Print the command without starting it.
+    #[arg(long)]
+    pub dry_run: bool,
 }
 
 /// Arguments of `metrics`.

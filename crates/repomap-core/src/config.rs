@@ -39,6 +39,8 @@ pub struct Config {
     pub watch: WatchConfig,
     /// Code health thresholds.
     pub metrics: MetricsConfig,
+    /// External editor.
+    pub editor: EditorConfig,
     /// Privacy guarantees.
     pub privacy: PrivacyConfig,
 }
@@ -241,6 +243,19 @@ impl Default for MetricsConfig {
             history_commits: 500,
         }
     }
+}
+
+/// `[editor]` section: how "open in editor" starts the user's editor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct EditorConfig {
+    /// Command line, run without a shell. `{file}`, `{line}`, and
+    /// `{column}` are replaced in each argument; without `{file}`, a known
+    /// editor (`code`, `subl`, `idea`, `vim`, ...) gets its own line syntax
+    /// and any other program gets the file as its last argument. Empty: the
+    /// `VISUAL` or `EDITOR` environment variable, else the system's default
+    /// application (without a line).
+    pub command: String,
 }
 
 /// `[privacy]` section. Both values must stay `false`; they exist so that a

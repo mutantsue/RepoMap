@@ -89,6 +89,12 @@ pub fn canonical_root(path: &Path) -> Result<PathBuf> {
     Ok(canonical)
 }
 
+/// Canonicalizes any existing path, without the Windows verbatim prefix
+/// when the plain form is valid.
+pub fn canonical_path(path: &Path) -> Result<PathBuf> {
+    dunce_canonicalize(path)
+}
+
 /// Canonicalizes without the Windows `\\?\` prefix when the plain form is
 /// valid, so that paths shown to users and passed to editors look normal.
 fn dunce_canonicalize(path: &Path) -> Result<PathBuf> {

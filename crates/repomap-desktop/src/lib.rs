@@ -6,6 +6,7 @@
 
 pub mod app;
 pub mod display;
+pub mod export;
 pub mod graph;
 pub mod settings;
 pub mod tasks;

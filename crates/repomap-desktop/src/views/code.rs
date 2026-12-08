@@ -72,6 +72,7 @@ impl App {
             ui.weak("Open a file from Search, Symbols, or the architecture graph.");
             return;
         };
+        let mut open = false;
         ui.horizontal(|ui| {
             ui.heading(&path);
             if ui
@@ -81,7 +82,17 @@ impl App {
             {
                 ui.ctx().copy_text(path.clone());
             }
+            if ui
+                .small_button("Open in editor")
+                .on_hover_text(ui.ctx().format_shortcut(&crate::app::EDITOR))
+                .clicked()
+            {
+                open = true;
+            }
         });
+        if open {
+            self.open_in_editor(&path, self.code.line);
+        }
         let Some(file) = &self.code.file else {
             ui.horizontal(|ui| {
                 ui.spinner();

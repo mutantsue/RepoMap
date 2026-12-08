@@ -245,7 +245,7 @@ fn label(node: &GraphNode, level: GraphLevel, focus: Option<&str>) -> String {
     }
 }
 
-fn node_rect(placed: &Placed) -> Rect {
+pub(crate) fn node_rect(placed: &Placed) -> Rect {
     Rect::from_center_size(pos2(placed.x, placed.y), vec2(placed.width, NODE_HEIGHT))
 }
 
@@ -262,6 +262,8 @@ pub struct CanvasState {
     pub hide_candidates: bool,
     /// Change marks by node id, from a comparison shown on the graph.
     pub marks: Arc<HashMap<String, ChangeMark>>,
+    /// Screen area of the canvas in the last frame (for screenshots).
+    pub last_rect: Option<Rect>,
 }
 
 /// How a graph node changed in the comparison shown on the canvas.
@@ -366,7 +368,7 @@ pub const LEGEND: [(&str, &str); 6] = [
     ("DEPENDS_ON", "depends on"),
 ];
 
-fn dominant_kind(edge: &GraphEdge) -> &str {
+pub(crate) fn dominant_kind(edge: &GraphEdge) -> &str {
     edge.kinds
         .iter()
         .max_by(|a, b| a.1.cmp(b.1).then(b.0.cmp(a.0)))
@@ -378,6 +380,7 @@ pub fn show(ui: &mut egui::Ui, model: &Arc<GraphModel>, state: &mut CanvasState)
     let mut result = CanvasResponse::default();
     let size = ui.available_size().max(vec2(100.0, 100.0));
     let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+    state.last_rect = Some(rect);
     let origin = rect.min;
     let viewport = state
         .viewport
@@ -618,7 +621,7 @@ fn arrow_head(painter: &egui::Painter, start: Pos2, end: Pos2, color: Color32, s
     ));
 }
 
-fn node_fill(kind: &str, dark: bool) -> Color32 {
+pub(crate) fn node_fill(kind: &str, dark: bool) -> Color32 {
     let (light, night) = match kind {
         "package" => (
             Color32::from_rgb(222, 232, 250),

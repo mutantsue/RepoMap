@@ -802,3 +802,90 @@ fn metrics_reports_complexity_without_git() {
         "{text}"
     );
 }
+
+#[test]
+fn export_writes_documents_and_open_plans_editor_commands() {
+    let env = Env::new();
+    let src = tempfile::tempdir().unwrap();
+    let root = src.path();
+    std::fs::create_dir_all(root.join("app")).unwrap();
+    std::fs::write(
+        root.join("app/a.py"),
+        "from app.b import fb\n\n\ndef fa(x):\n    if x:\n        return fb()\n    return 0\n",
+    )
+    .unwrap();
+    std::fs::write(root.join("app/b.py"), "def fb():\n    return 1\n").unwrap();
+    let path = root.to_str().unwrap();
+    env.json(&["index", path]);
+
+    // Text output is the document itself, ready to redirect.
+    let output = env
+        .cmd()
+        .args(["export", path, "--to", "mermaid"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.starts_with("flowchart TD\n"), "{text}");
+    assert!(text.contains("[\"app/a.py\"]"));
+
+    let target = root.join("functions.csv");
+    let output = env
+        .cmd()
+        .args([
+            "export",
+            path,
+            "--what",
+            "functions",
+            "--to",
+            "csv",
+            "--output",
+        ])
+        .arg(&target)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let csv = std::fs::read_to_string(&target).unwrap();
+    assert!(csv.starts_with("path,line,function,"));
+    assert!(csv.contains("app/a.py,4,fa,function,4,2,1,0,1,"), "{csv}");
+
+    let report = env.json(&["export", path, "--to", "graphml", "--level", "module"]);
+    assert_eq!(report["data"]["format"], "graphml");
+    assert!(
+        report["data"]["content"]
+            .as_str()
+            .unwrap()
+            .contains("<graphml")
+    );
+
+    // Tables cannot be written as diagrams.
+    let output = env
+        .cmd()
+        .args(["export", path, "--what", "files", "--to", "dot"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+
+    let report = env.json(&[
+        "open",
+        path,
+        "--symbol",
+        "fa",
+        "--editor",
+        "code",
+        "--dry-run",
+    ]);
+    let launch = &report["data"]["launch"];
+    assert_eq!(launch["program"], "code");
+    assert_eq!(launch["args"][0], "--goto");
+    assert!(launch["args"][1].as_str().unwrap().ends_with("a.py:4:1"));
+    assert_eq!(report["data"]["started"], false);
+    assert_eq!(report["data"]["path"], "app/a.py");
+
+    let output = env
+        .cmd()
+        .args(["open", path, "--file", "../outside.txt", "--dry-run"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+}

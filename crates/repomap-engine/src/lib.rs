@@ -11,7 +11,9 @@ pub mod changes;
 pub mod context;
 pub mod cycles;
 pub mod doctor;
+pub mod editor;
 pub mod error;
+pub mod export;
 pub mod flow;
 pub mod graph;
 pub mod impact;
@@ -38,7 +40,9 @@ pub use browse::{FileOutline, OutlineEntry, OutlineReport, SourceFile, SourceSta
 pub use changes::{CommitEntry, DiffReport, DiffRequest, HistoryReport, SnapshotRef};
 pub use context::{ContextBundle, ContextRequest};
 pub use cycles::{CyclesReport, CyclesRequest};
+pub use editor::{Launch, OpenOutcome};
 pub use error::{Error, ErrorKind, Result};
+pub use export::{ExportDocument, ExportFormat, ExportSubject};
 pub use flow::{FlowDiffReport, FlowDiffRequest, FlowReport, PathsReport};
 pub use graph::{GraphLevel, GraphRequest, GraphView};
 pub use impact::{ImpactReport, ImpactRequest};
@@ -224,6 +228,68 @@ impl Engine {
         cancel: &CancellationToken,
     ) -> Result<MetricsReport> {
         metrics::run(&self.dirs, root, config, request, cancel)
+    }
+
+    /// Writes a graph or a code health table as a document.
+    pub fn export(
+        &self,
+        root: &Path,
+        config: &Config,
+        subject: &ExportSubject,
+        format: ExportFormat,
+        cancel: &CancellationToken,
+    ) -> Result<ExportDocument> {
+        export::run(self, root, config, subject, format, cancel)
+    }
+
+    /// Opens a file or the declaration of a symbol in the external editor
+    /// (see [`editor`]). `command` overrides `editor.command`; with
+    /// `dry_run` the command is only planned.
+    pub fn open_in_editor(
+        &self,
+        root: &Path,
+        config: &Config,
+        target: &Target,
+        command: Option<&str>,
+        dry_run: bool,
+    ) -> Result<OpenOutcome> {
+        let (entity, path, line) = match target {
+            Target::File(path) => (None, target::relative(root, path), None),
+            Target::Symbol(_) => {
+                let (root, conn, snapshot) = self.current(root)?;
+                let stored = repomap_storage::load_graph(&conn, snapshot)?;
+                editor::locate(&stored, &root, target)?
+            }
+        };
+        self.open_file_in_editor(root, config, &path, line, command, dry_run)
+            .map(|mut outcome| {
+                outcome.entity = entity;
+                outcome
+            })
+    }
+
+    /// Opens a project file at a line in the external editor.
+    pub fn open_file_in_editor(
+        &self,
+        root: &Path,
+        config: &Config,
+        path: &str,
+        line: Option<u32>,
+        command: Option<&str>,
+        dry_run: bool,
+    ) -> Result<OpenOutcome> {
+        let file = editor::project_file(root, path)?;
+        let launch = editor::choose(command, config, |k| std::env::var(k).ok(), &file, line)?;
+        if !dry_run {
+            editor::start(&launch)?;
+        }
+        Ok(OpenOutcome {
+            entity: None,
+            path: path.replace('\\', "/"),
+            line,
+            launch,
+            started: !dry_run,
+        })
     }
 
     /// Git commits reachable from `HEAD`, newest first, with the snapshot

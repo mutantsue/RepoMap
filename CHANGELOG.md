@@ -135,3 +135,7 @@ explicitly.
   `[metrics]` thresholds; change frequency and hotspots from Git history;
   comparison with any branch, commit, or snapshot (`repomap metrics`, Code
   Health and Git views).
+- Exporters: graphs as Markdown, JSON, Mermaid, CSV, DOT, and GraphML, metric
+  tables as Markdown, CSV, and JSON (`export`); SVG and PNG graph export in
+  the desktop app; open a file or symbol in the external editor at its line
+  (`open`, `Ctrl+E`, `[editor]` configuration).

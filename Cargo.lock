@@ -3584,6 +3584,7 @@ name = "repomap-desktop"
 version = "0.1.0-dev"
 dependencies = [
  "eframe",
+ "image",
  "repomap-core",
  "repomap-engine",
  "rfd",

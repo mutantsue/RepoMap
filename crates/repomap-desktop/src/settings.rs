@@ -73,6 +73,9 @@ pub struct Settings {
     pub show_inspector: bool,
     /// Watch the open project and update its index after changes.
     pub watch: bool,
+    /// External editor command; empty uses the configuration and
+    /// environment.
+    pub editor: String,
 }
 
 impl Default for Settings {
@@ -84,6 +87,7 @@ impl Default for Settings {
             navigator_width: 220.0,
             show_inspector: true,
             watch: false,
+            editor: String::new(),
         }
     }
 }

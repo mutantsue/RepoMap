@@ -20,6 +20,7 @@ use repomap_engine::{
 };
 
 use crate::display;
+use crate::export::ExportState;
 use crate::graph::GraphModel;
 use crate::settings::{SCALE_RANGE, Settings, Theme};
 use crate::tasks::{Outcome, TaskContext, TaskId, TaskQueue, TaskState, Waker};
@@ -49,6 +50,11 @@ pub const SETTINGS: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND,
 pub const HELP: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::F1);
 /// Focuses the search field.
 pub const FIND: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::F);
+/// Opens the export window.
+pub const EXPORT: KeyboardShortcut =
+    KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::E);
+/// Opens the selection in the external editor.
+pub const EDITOR: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::E);
 /// Cancels running tasks when no text field has focus.
 pub const CANCEL: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::Escape);
 
@@ -216,6 +222,8 @@ pub enum Job {
     Metrics(String, Arc<MetricsReport>),
     /// Metrics compared with another revision.
     MetricsCompare(Arc<MetricsReport>),
+    /// A document was written.
+    Exported(PathBuf),
     /// The watcher stopped.
     Watched,
 }
@@ -251,6 +259,8 @@ pub enum Query {
     Metrics,
     /// Code health comparison with another revision.
     MetricsCompare,
+    /// Export of a table.
+    Export,
 }
 
 /// The file, symbol, or graph node the user selected last.
@@ -327,6 +337,11 @@ pub struct App {
     pub(crate) health: HealthState,
     pub(crate) git: GitState,
     pub(crate) context: ContextState,
+    pub(crate) export: ExportState,
+    /// Plan editor commands without starting them (tests).
+    pub(crate) editor_dry_run: bool,
+    /// The last editor command started.
+    pub(crate) last_launch: Option<repomap_engine::Launch>,
     pub(crate) path_input: String,
     pub(crate) picker: Option<Receiver<Option<PathBuf>>>,
     pub(crate) notice: Option<Notice>,
@@ -369,6 +384,9 @@ impl App {
             health: HealthState::default(),
             git: GitState::default(),
             context: ContextState::default(),
+            export: ExportState::default(),
+            editor_dry_run: false,
+            last_launch: None,
             path_input: String::new(),
             picker: None,
             notice: None,
@@ -472,7 +490,12 @@ impl App {
     /// Forgets everything derived from the previous snapshot.
     fn reset_views(&mut self) {
         // A comparison names its revisions explicitly; let it finish.
-        let keep = [Query::Diff, Query::FlowDiff, Query::MetricsCompare];
+        let keep = [
+            Query::Diff,
+            Query::FlowDiff,
+            Query::MetricsCompare,
+            Query::Export,
+        ];
         let running: Vec<(Query, TaskId)> = self.queries.drain().collect();
         for (kind, id) in running {
             if keep.contains(&kind) {
@@ -794,6 +817,7 @@ impl App {
                     }
                 }
                 Ok(Job::MetricsCompare(report)) => self.apply_metrics_compare(report),
+                Ok(Job::Exported(path)) => self.info(format!("Exported to {}", path.display())),
                 Ok(Job::Project { .. } | Job::Watched) | Err(TaskState::Cancelled) => {}
                 Err(TaskState::Failed(message)) => {
                     match kind {
@@ -884,6 +908,19 @@ impl App {
         if self.project.is_some() && pressed(&FIND) {
             self.focus_search();
         }
+        if self.project.is_some() && pressed(&EXPORT) {
+            self.show_export();
+        }
+        if !typing && self.project.is_some() && pressed(&EDITOR) {
+            let target = self
+                .selection
+                .as_ref()
+                .and_then(|s| Some((s.path.clone()?, s.line)))
+                .or_else(|| Some((self.code.path.clone()?, self.code.line)));
+            if let Some((path, line)) = target {
+                self.open_in_editor(&path, line);
+            }
+        }
         if !typing && pressed(&CANCEL) {
             if self.tasks.busy_except(self.watch_task()) {
                 self.tasks.cancel_all_except(self.watch_task());
@@ -971,6 +1008,15 @@ impl App {
                     .changed()
                 {
                     self.set_watching(watch);
+                }
+                if ui
+                    .add_enabled(
+                        self.project.as_ref().is_some_and(|p| p.info.indexed),
+                        shortcut_button("Export…", &ctx, &EXPORT),
+                    )
+                    .clicked()
+                {
+                    self.show_export();
                 }
                 let busy = self.tasks.busy_except(self.watch_task());
                 if ui
@@ -1162,6 +1208,13 @@ impl App {
                 }
                 if ui.button("Show in graph").clicked() {
                     self.reveal_in_graph(&selection);
+                }
+                if ui
+                    .button("Open in editor")
+                    .on_hover_text(ui.ctx().format_shortcut(&EDITOR))
+                    .clicked()
+                {
+                    self.open_in_editor(path, selection.line);
                 }
                 if ui.button("Copy location").clicked() {
                     let location = match selection.line {
@@ -1530,6 +1583,7 @@ impl App {
     }
 
     fn windows(&mut self, ctx: &egui::Context) {
+        self.export_window(ctx);
         let mut open = self.show_settings;
         egui::Window::new("Settings")
             .open(&mut open)
@@ -1568,6 +1622,19 @@ impl App {
                     }
                 });
                 ui.weak("Ctrl + plus, minus, and zero also change the scale.");
+                ui.add_space(8.0);
+                ui.strong("External editor");
+                if ui
+                    .add(
+                        egui::TextEdit::singleline(&mut self.settings.editor)
+                            .hint_text("code, idea, subl, or a command with {file} and {line}")
+                            .desired_width(300.0),
+                    )
+                    .changed()
+                {
+                    self.settings_dirty = true;
+                }
+                ui.weak("Empty: editor.command in repomap.toml, then $VISUAL or $EDITOR, then the system default.");
                 ui.add_space(8.0);
                 if ui
                     .add_enabled(
@@ -1622,14 +1689,14 @@ impl App {
         self.show_about = open;
     }
 
-    fn info(&mut self, text: impl Into<String>) {
+    pub(crate) fn info(&mut self, text: impl Into<String>) {
         self.notice = Some(Notice {
             error: false,
             text: text.into(),
         });
     }
 
-    fn error(&mut self, text: impl Into<String>) {
+    pub(crate) fn error(&mut self, text: impl Into<String>) {
         self.notice = Some(Notice {
             error: true,
             text: text.into(),
@@ -1672,6 +1739,8 @@ pub fn shortcuts() -> Vec<(&'static str, KeyboardShortcut)> {
         ("Cancel running tasks", CANCEL),
     ];
     list.push(("Search", FIND));
+    list.push(("Export", EXPORT));
+    list.push(("Open selection in editor", EDITOR));
     list.extend(View::ALL.iter().map(|view| (view.label(), view.shortcut())));
     list
 }

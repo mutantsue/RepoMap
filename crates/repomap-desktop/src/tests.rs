@@ -658,3 +658,65 @@ fn code_health_and_git_views() {
     harness.settle();
     assert_eq!(harness.app.project().unwrap().snapshots.len(), 2);
 }
+
+#[test]
+fn exports_and_opens_in_editor() {
+    let (mut harness, project) = indexed_harness();
+    let out = tempfile::tempdir().unwrap();
+    harness.press(View::Architecture.shortcut());
+    harness.settle();
+    assert!(harness.app.architecture.model.is_some());
+
+    // The export window opens on the graph.
+    harness.press(app::EXPORT);
+    assert!(harness.app.export.open);
+    assert_eq!(harness.app.export.kind, crate::export::ExportKind::Graph);
+
+    // Graph documents match the engine's exporter.
+    harness.app.export.target =
+        crate::export::ExportTarget::Document(repomap_engine::ExportFormat::Mermaid);
+    let mermaid = out.path().join("graph.mmd");
+    harness.app.export_to(mermaid.clone());
+    let text = fs::read_to_string(&mermaid).unwrap();
+    let model = harness.app.architecture.model.clone().unwrap();
+    assert_eq!(
+        text,
+        repomap_engine::export::graph(&model.view, repomap_engine::ExportFormat::Mermaid)
+    );
+    harness.app.export.target = crate::export::ExportTarget::Svg;
+    let svg = out.path().join("graph.svg");
+    harness.app.export_to(svg.clone());
+    assert!(fs::read_to_string(&svg).unwrap().contains("<svg"));
+
+    // Tables are written by a background task.
+    harness.app.export.kind = crate::export::ExportKind::Functions;
+    harness.app.export.target =
+        crate::export::ExportTarget::Document(repomap_engine::ExportFormat::Csv);
+    let csv = out.path().join("functions.csv");
+    harness.app.export_to(csv.clone());
+    harness.settle();
+    let table = fs::read_to_string(&csv).unwrap();
+    assert!(table.starts_with("path,line,function,"), "{table}");
+    assert!(table.contains("pkg/core.py,1,load,function"), "{table}");
+    assert!(
+        harness
+            .app
+            .notice
+            .as_ref()
+            .unwrap()
+            .text
+            .contains("Exported")
+    );
+
+    // Opening in the editor uses the editor from Settings.
+    harness.app.editor_dry_run = true;
+    harness.app.settings.editor = "code".to_owned();
+    harness.app.open_in_editor("pkg/core.py", Some(5));
+    let launch = harness.app.last_launch.clone().expect("planned launch");
+    assert_eq!(launch.program, "code");
+    assert_eq!(launch.args[0], "--goto");
+    assert!(launch.args[1].ends_with(":5:1"), "{:?}", launch.args);
+    harness.app.open_in_editor("../outside.py", None);
+    assert!(harness.app.notice.as_ref().unwrap().error);
+    drop(project);
+}
