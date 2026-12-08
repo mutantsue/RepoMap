@@ -103,6 +103,8 @@ pub enum Command {
     Search(SearchArgs),
     /// Build an AI context bundle for a symbol or file.
     Context(ContextArgs),
+    /// Watch for file changes and update the index incrementally.
+    Watch(WatchArgs),
 }
 
 /// How `context` renders text output.
@@ -442,6 +444,18 @@ pub struct SnapshotListArgs {
     /// Include staging, failed, and cancelled snapshots.
     #[arg(long)]
     pub all: bool,
+}
+
+/// Arguments of `watch`.
+#[derive(Debug, Args)]
+pub struct WatchArgs {
+    /// Project root directory.
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+
+    /// Do not update the index before waiting for the first change.
+    #[arg(long)]
+    pub no_initial_update: bool,
 }
 
 /// A project path argument.

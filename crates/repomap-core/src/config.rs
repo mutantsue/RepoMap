@@ -35,6 +35,8 @@ pub struct Config {
     pub graph: GraphConfig,
     /// AI context builder.
     pub context: ContextConfig,
+    /// File watching.
+    pub watch: WatchConfig,
     /// Privacy guarantees.
     pub privacy: PrivacyConfig,
 }
@@ -190,6 +192,26 @@ impl Default for ContextConfig {
     }
 }
 
+/// `[watch]` section.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct WatchConfig {
+    /// Quiet period after the last file event before an update starts.
+    pub debounce_ms: u64,
+    /// Longest wait after the first event of a batch, even while events
+    /// keep arriving (a long build or checkout still updates eventually).
+    pub max_wait_ms: u64,
+}
+
+impl Default for WatchConfig {
+    fn default() -> Self {
+        Self {
+            debounce_ms: 400,
+            max_wait_ms: 5_000,
+        }
+    }
+}
+
 /// `[privacy]` section. Both values must stay `false`; they exist so that a
 /// configuration file can state the guarantee explicitly.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -239,6 +261,12 @@ impl Config {
         }
         if self.context.max_tokens < 256 {
             problems.push("context.max_tokens must be at least 256".to_owned());
+        }
+        if self.watch.debounce_ms == 0 {
+            problems.push("watch.debounce_ms must be at least 1".to_owned());
+        }
+        if self.watch.max_wait_ms < self.watch.debounce_ms {
+            problems.push("watch.max_wait_ms must not be less than watch.debounce_ms".to_owned());
         }
         if self.privacy.telemetry {
             problems

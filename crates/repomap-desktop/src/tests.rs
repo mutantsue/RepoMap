@@ -549,3 +549,51 @@ fn history_changes_flow_impact_and_context_views() {
         harness.frame(Vec::new());
     }
 }
+
+#[test]
+fn watching_updates_the_project_after_edits() {
+    let mut harness = Harness::new();
+    let project = tempfile::tempdir().unwrap();
+    let root = repomap_core::paths::canonical_root(project.path()).unwrap();
+    sample_project(&root);
+    fs::write(
+        root.join("repomap.toml"),
+        "[watch]\ndebounce_ms = 50\nmax_wait_ms = 500\n",
+    )
+    .unwrap();
+    harness.app.open_project(root.clone());
+    harness.settle();
+    harness.app.index_project();
+    harness.settle();
+    let before = harness.app.project().unwrap().snapshots.len();
+
+    harness.app.set_watching(true);
+    assert!(harness.app.watching());
+    assert!(harness.app.settings().watch, "the choice is remembered");
+    // The watcher is not busy work: settling returns while it runs.
+    harness.settle();
+    assert!(harness.app.watching());
+
+    fs::write(
+        root.join("pkg/core.py"),
+        "def load(path):\n    return parse(path)\n\n\ndef parse(path):\n    return path\n",
+    )
+    .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while harness.app.project().unwrap().snapshots.len() == before {
+        assert!(Instant::now() < deadline, "no automatic update");
+        thread::sleep(Duration::from_millis(20));
+        harness.frame(Vec::new());
+    }
+    harness.settle();
+    assert_eq!(harness.app.project().unwrap().snapshots.len(), before + 1);
+
+    // Esc cancels busy work, not the watcher.
+    harness.press(app::CANCEL);
+    assert!(harness.app.watching());
+
+    harness.app.set_watching(false);
+    assert!(!harness.app.watching());
+    assert!(!harness.app.settings().watch);
+    harness.settle();
+}

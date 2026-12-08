@@ -13,6 +13,7 @@ pub mod info;
 pub mod scan;
 pub mod search;
 pub mod snapshot;
+pub mod watch;
 
 use std::path::Path;
 

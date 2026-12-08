@@ -65,7 +65,7 @@ code modification, being an IDE, or presenting static analysis as runtime tracin
 | Static flow tracing, path search, and flow diff | `flow`, `flow-diff` | Flow (trace and diff) | available |
 | Search: names, paths, camel-case words, and code text | `search` | Search | available |
 | AI context builder (ranked, budgeted, secret-redacted, previewable) | `context` | AI Context | available |
-| File watching | `watch` | background | planned (v0.6) |
+| File watching (debounced, filtered, rescan on missed events, live configuration reload) | `watch` | Project → Watch for changes | available |
 | Code health metrics and Git hotspots | `metrics` | Code Health, Git | planned (v0.6) |
 | Export (Markdown, JSON, Mermaid, CSV, DOT, GraphML) | `export` | Export | planned (v0.6) |
 
@@ -137,12 +137,12 @@ repomap context ./project --symbol AuthService --include-history --include-flow
 repomap info ./project
 repomap doctor
 repomap cache clear ./project --yes
+repomap watch ./project
 ```
 
 Planned (see the [roadmap](docs/roadmap.md)):
 
 ```bash
-repomap watch ./project
 repomap export ./project --format mermaid
 ```
 
@@ -157,6 +157,9 @@ Run `repomap-desktop`, then open a folder with **File → Open folder…**
 projects list. Indexing and updates (`F5`) run in the background; the task bar
 shows progress and every task can be cancelled (`Esc`). The window is split
 into a navigator, the main view, an inspector (`Ctrl+I`), and the task bar.
+Turn on **Project → Watch for changes** (or the checkbox on the Overview) to
+update the index automatically after files change, as `repomap watch` does;
+the choice is remembered.
 
 | Shortcut | Action |
 |---|---|

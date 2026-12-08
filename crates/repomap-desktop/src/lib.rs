@@ -10,6 +10,7 @@ pub mod graph;
 pub mod settings;
 pub mod tasks;
 pub mod views;
+pub mod watching;
 
 use eframe::egui;
 use repomap_engine::Engine;

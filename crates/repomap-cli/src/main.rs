@@ -93,6 +93,7 @@ fn run(cli: &Cli, cancel: &CancellationToken) -> Result<u8> {
         Command::Cycles(args) => commands::impact::cycles(&engine, args, &mut out),
         Command::Flow(args) => commands::flow::run(&engine, args, cancel, &mut out),
         Command::Context(args) => commands::context::run(&engine, args, &cli.global, &mut out),
+        Command::Watch(args) => commands::watch::run(&engine, args, &cli.global, cancel, &mut out),
         Command::Search(args) => commands::search::run(&engine, args, cancel, &mut out),
         Command::FlowDiff(args) => {
             commands::flow::diff(&engine, args, &cli.global, cancel, &mut out)

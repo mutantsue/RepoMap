@@ -71,6 +71,8 @@ pub struct Settings {
     pub navigator_width: f32,
     /// Show the inspector panel.
     pub show_inspector: bool,
+    /// Watch the open project and update its index after changes.
+    pub watch: bool,
 }
 
 impl Default for Settings {
@@ -81,6 +83,7 @@ impl Default for Settings {
             recent: Vec::new(),
             navigator_width: 220.0,
             show_inspector: true,
+            watch: false,
         }
     }
 }

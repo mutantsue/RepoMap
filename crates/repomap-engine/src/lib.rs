@@ -20,6 +20,7 @@ pub mod project;
 pub mod retention;
 pub mod search;
 pub mod target;
+pub mod watch;
 
 use std::path::{Path, PathBuf};
 
@@ -47,6 +48,7 @@ pub use repomap_history::diff::{
 pub use retention::{GcOutcome, PinOutcome};
 pub use search::{CodeSearchReport, SearchReport, SearchRequest};
 pub use target::{EntityRef, Target};
+pub use watch::{WatchEvent, WatchOptions};
 
 /// One snapshot in a listing.
 #[derive(Debug, Clone, Serialize)]
@@ -354,6 +356,18 @@ impl Engine {
     pub fn context(&self, root: &Path, request: &ContextRequest) -> Result<ContextBundle> {
         let (root, conn, snapshot) = self.current(root)?;
         context::build(&self.dirs, &conn, &root, snapshot, request)
+    }
+
+    /// Watches a project and updates its index after changes until `cancel`
+    /// is set. See [`watch`] for the guarantees.
+    pub fn watch(
+        &self,
+        root: &Path,
+        options: &WatchOptions,
+        cancel: &CancellationToken,
+        on_event: &mut dyn FnMut(WatchEvent),
+    ) -> Result<()> {
+        watch::run(self, root, options, cancel, on_event)
     }
 
     /// Lists the declarations of every file in the current snapshot.

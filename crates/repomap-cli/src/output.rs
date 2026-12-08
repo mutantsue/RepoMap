@@ -93,6 +93,33 @@ impl Output {
         Ok(())
     }
 
+    /// Emits one item of a stream: a compact JSON envelope per line (JSON
+    /// Lines), or the given text line. Each item is flushed immediately.
+    pub fn emit_line<T: Serialize>(&mut self, command: &str, data: &T, text: &str) -> Result<()> {
+        match self.format {
+            Format::Json => {
+                let envelope = Envelope {
+                    schema_version: JSON_SCHEMA_VERSION,
+                    command,
+                    repomap_version: repomap_core::VERSION,
+                    data,
+                    truncated: false,
+                    diagnostics: &[],
+                };
+                serde_json::to_writer(&mut self.sink, &envelope)?;
+                writeln!(self.sink)?;
+            }
+            Format::Text => writeln!(self.sink, "{text}")?,
+        }
+        self.sink.flush()?;
+        Ok(())
+    }
+
+    /// Returns true when output is JSON.
+    pub fn is_json(&self) -> bool {
+        self.format == Format::Json
+    }
+
     /// Prints diagnostics on stderr according to verbosity. Warnings and
     /// errors are shown by default, informational ones with `-v`.
     fn diagnostics(&self, diagnostics: &[Diagnostic]) {

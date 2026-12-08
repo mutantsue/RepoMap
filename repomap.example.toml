@@ -50,6 +50,10 @@ default_depth = 2
 max_tokens = 32000
 include_tests = true
 
+[watch]
+debounce_ms = 400              # quiet period before an update starts
+max_wait_ms = 5000             # update at least this often while events keep coming
+
 [privacy]
 telemetry = false              # there is no telemetry; reserved and always false
 network_access = false

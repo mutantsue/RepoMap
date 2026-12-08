@@ -260,6 +260,24 @@ impl<T: Send + 'static> TaskQueue<T> {
         self.tasks.iter().any(|task| task.state.is_running())
     }
 
+    /// Returns true while any task other than `except` is running.
+    pub fn busy_except(&self, except: Option<TaskId>) -> bool {
+        self.tasks
+            .iter()
+            .any(|task| task.state.is_running() && Some(task.id) != except)
+    }
+
+    /// Requests cancellation of every running task other than `except`.
+    pub fn cancel_all_except(&self, except: Option<TaskId>) {
+        for task in self
+            .tasks
+            .iter()
+            .filter(|task| task.state.is_running() && Some(task.id) != except)
+        {
+            task.cancel();
+        }
+    }
+
     /// Requests cancellation of one task.
     pub fn cancel(&self, id: TaskId) {
         if let Some(task) = self.tasks.iter().find(|task| task.id == id) {

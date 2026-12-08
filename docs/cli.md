@@ -28,7 +28,7 @@ implemented are listed in the [roadmap](roadmap.md).
 | `repomap flow-diff <path> --from <rev> --to <rev> --symbol <s>` | Compare flows between snapshots. | v0.4 (available) |
 | `repomap search <path> --query <q> [--kind ...] [--code]` | Search files, paths, symbols, and code. | v0.4 (available) |
 | `repomap context <path> --symbol <s> [--include-history] [--include-flow] [--budget N]` | Build an AI context bundle. | v0.4 (available) |
-| `repomap watch <path>` | Watch for changes and update incrementally. | v0.6 |
+| `repomap watch <path> [--no-initial-update]` | Watch for changes and update incrementally. | v0.6 (available) |
 | `repomap metrics <path>` | Code health metrics and hotspots. | v0.6 |
 | `repomap export <path> --format markdown\|json\|mermaid\|csv\|dot\|graphml` | Export graphs and reports. | v0.6 |
 
@@ -271,6 +271,37 @@ default; `--style text` drops the fences, and `--style mermaid` prints only
 the local call-flow diagram. `--format json` returns the bundle with every
 section and omission.
 
+### `watch`
+
+`repomap watch <path> [--no-initial-update]` brings the index up to date
+(indexing the project if needed; skip with `--no-initial-update`), then
+waits for file changes and runs an incremental update after each burst. It
+runs until interrupted (`Ctrl+C`, or `--timeout`), which exits with code 0.
+
+- **Filtering.** Changes under excluded paths (`scan.exclude`), files
+  ignored by the root's `.gitignore`/`.repomapignore`, secret files, and Git
+  internals other than `HEAD` and refs never trigger an update. Reads and
+  access-time changes are ignored, so an update never triggers the next.
+- **Debounce.** Events are coalesced until the tree has been quiet for
+  `watch.debounce_ms` (default 400), or for at most `watch.max_wait_ms`
+  (default 5000) after the first event of a burst.
+- **Missed events.** The event paths only decide *whether* to update; each
+  update rescans the tree against the previous snapshot. When the system
+  reports dropped events (queue overflow), a rescan runs regardless.
+- **Configuration.** Editing `repomap.toml` (or the `--config` file) reloads
+  the configuration. An invalid file is reported on stderr and the previous
+  configuration stays in use; a valid one applies from the next update,
+  with the same safe invalidation as `update`.
+- **Locking.** If another process holds the project's write lock, the
+  update is retried after two seconds.
+
+Each update publishes a snapshot, so retention (`history.*`) applies as
+usual. Text output prints one line per event on stdout (problems go to
+stderr). With `--format json`, every event is a complete envelope on its own
+line (JSON Lines) with `data.event` set to `started`, `changed`, `updated`
+(with the update's `report`), `config_reloaded`, `config_rejected`, or
+`failed`.
+
 ### `cycles`
 
 `repomap cycles <path> [--level symbol|file|module|package] [--kind ...]
@@ -339,7 +370,8 @@ exit code 2 and lists candidates with ids and paths.
 ```
 
 `schema_version` is incremented on breaking changes to any command's `data`
-shape. Additive fields do not bump it.
+shape. Additive fields do not bump it. Streaming commands (`watch`) write
+one compact envelope per line instead of one pretty-printed document.
 
 ## Exit codes
 

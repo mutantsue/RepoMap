@@ -244,8 +244,12 @@ same `Engine` as the CLI:
   conversion.
 - Case sensitivity, long paths (Windows `\\?\`), junctions, Unicode
   normalization, CRLF/LF, and BOMs are covered by fixtures.
-- File watcher differences across OSes are normalized in `engine`; a missed
-  or overflowed event stream triggers a rescan.
+- File watcher differences across OSes are normalized in `engine::watch`:
+  only "something changed at these paths" is used, paths are mapped to the
+  root in both canonical and verbatim forms (`/private/var` on macOS,
+  `\\?\` on Windows), reads and access-time events are dropped, and a missed
+  or overflowed event stream triggers a rescan. Event paths only decide
+  whether to update; every update rescans against the previous snapshot.
 
 ## Technology choices
 

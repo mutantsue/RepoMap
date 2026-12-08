@@ -733,3 +733,38 @@ fn context_bundles() {
     );
     env.cmd().args(["context", path]).assert().code(2);
 }
+
+#[test]
+fn watch_streams_json_lines_and_stops_on_timeout() {
+    let env = Env::new();
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("app.py"), "def run():\n    return 1\n").unwrap();
+    let output = env
+        .cmd()
+        .args(["watch", project.path().to_str().unwrap()])
+        .args(["--format", "json", "--timeout", "3"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let events: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("one JSON envelope per line"))
+        .collect();
+    assert!(events.iter().all(|e| e["command"] == "watch"));
+    let kinds: Vec<&str> = events
+        .iter()
+        .map(|e| e["data"]["event"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds.first(), Some(&"started"));
+    assert!(kinds.contains(&"updated"), "{kinds:?}");
+    let updated = events
+        .iter()
+        .find(|e| e["data"]["event"] == "updated")
+        .unwrap();
+    assert_eq!(updated["data"]["report"]["files"], 1);
+}

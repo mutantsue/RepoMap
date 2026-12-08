@@ -197,6 +197,8 @@ pub enum Job {
     Impact((Target, u32, bool), Arc<ImpactReport>),
     /// A context bundle or preview.
     Context(ContextKey, Arc<ContextBundle>),
+    /// The watcher stopped.
+    Watched,
 }
 
 /// Interactive queries; a new one of a kind supersedes the previous.
@@ -307,6 +309,7 @@ pub struct App {
     pub(crate) show_shortcuts: bool,
     pub(crate) show_about: bool,
     pub(crate) applied_theme: Option<Theme>,
+    pub(crate) watcher: Option<crate::watching::Watcher>,
 }
 
 impl App {
@@ -346,6 +349,7 @@ impl App {
             show_shortcuts: false,
             show_about: false,
             applied_theme: None,
+            watcher: None,
         }
     }
 
@@ -381,7 +385,7 @@ impl App {
 
     /// Returns true while any background task is running.
     pub fn busy(&self) -> bool {
-        self.pending.is_some() || self.tasks.busy()
+        self.pending.is_some() || self.tasks.busy_except(self.watch_task())
     }
 
     /// Returns true while a query of `kind` is running.
@@ -553,6 +557,7 @@ impl App {
         if self.pending.is_some() {
             return;
         }
+        self.stop_watching();
         self.project = None;
         self.selected_snapshot = None;
         self.selection = None;
@@ -599,6 +604,7 @@ impl App {
         let ctx = ui.ctx().clone();
         self.apply_appearance(&ctx);
         self.collect_results();
+        self.collect_watch();
         self.collect_picker();
         self.handle_shortcuts(&ctx);
 
@@ -644,7 +650,7 @@ impl App {
         });
         self.windows(&ctx);
 
-        if self.tasks.busy() {
+        if self.tasks.busy_except(self.watch_task()) {
             // Keep spinners moving even when no progress arrives.
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
@@ -677,6 +683,13 @@ impl App {
                     Err(TaskState::Cancelled) => self.info("Cancelled."),
                     Err(TaskState::Failed(message)) => self.error(message),
                     Err(_) => {}
+                }
+                continue;
+            }
+            if Some(id) == self.watch_task() {
+                self.watcher = None;
+                if let Err(TaskState::Failed(message)) = result {
+                    self.error(format!("Watching stopped: {message}"));
                 }
                 continue;
             }
@@ -742,7 +755,7 @@ impl App {
                         self.context.bundle = Some(bundle);
                     }
                 }
-                Ok(Job::Project { .. }) | Err(TaskState::Cancelled) => {}
+                Ok(Job::Project { .. } | Job::Watched) | Err(TaskState::Cancelled) => {}
                 Err(TaskState::Failed(message)) => {
                     match kind {
                         Query::Graph => self.architecture.requested = None,
@@ -776,6 +789,11 @@ impl App {
         self.project = Some(project);
         if !same_root || changed {
             self.reset_views();
+        }
+        if self.settings.watch {
+            self.start_watching();
+        } else if !same_root {
+            self.stop_watching();
         }
         self.settings.remember(&root);
         self.settings_dirty = true;
@@ -828,8 +846,8 @@ impl App {
             self.focus_search();
         }
         if !typing && pressed(&CANCEL) {
-            if self.tasks.busy() {
-                self.tasks.cancel_all();
+            if self.tasks.busy_except(self.watch_task()) {
+                self.tasks.cancel_all_except(self.watch_task());
             } else {
                 self.show_settings = false;
                 self.show_shortcuts = false;
@@ -904,11 +922,23 @@ impl App {
                 {
                     self.index_project();
                 }
+                let mut watch = self.watching();
                 if ui
-                    .add_enabled(self.tasks.busy(), egui::Button::new("Cancel tasks"))
+                    .add_enabled(
+                        self.project.is_some(),
+                        egui::Checkbox::new(&mut watch, "Watch for changes"),
+                    )
+                    .on_hover_text("Update the index automatically after files change")
+                    .changed()
+                {
+                    self.set_watching(watch);
+                }
+                let busy = self.tasks.busy_except(self.watch_task());
+                if ui
+                    .add_enabled(busy, egui::Button::new("Cancel tasks"))
                     .clicked()
                 {
-                    self.tasks.cancel_all();
+                    self.tasks.cancel_all_except(self.watch_task());
                 }
             });
             ui.menu_button("View", |ui| {
@@ -1354,6 +1384,7 @@ impl App {
                     },
                 );
                 row(ui, "Snapshots", project.info.snapshots.to_string());
+                row(ui, "Watching", self.watch_status());
                 if let Some(latest) = &project.info.latest_snapshot {
                     let commit = latest
                         .git_commit
@@ -1384,6 +1415,11 @@ impl App {
         {
             index = true;
         }
+        let mut watch = self.watcher.is_some();
+        let toggled = ui
+            .checkbox(&mut watch, "Watch for changes")
+            .on_hover_text("Update the index automatically after files change")
+            .changed();
         if let Some(report) = &project.last_report {
             ui.add_space(16.0);
             ui.strong("Last run");
@@ -1394,6 +1430,9 @@ impl App {
         }
         if index {
             self.index_project();
+        }
+        if toggled {
+            self.set_watching(watch);
         }
     }
 

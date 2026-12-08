@@ -31,6 +31,7 @@ directories = "6.0.0"
 gix = { version = "0.91.0", default-features = false, features = ["sha1", "sha256", "status", "revision", "index", "dirwalk"] }
 globset = "0.4.16"
 insta = "1.43.0"
+notify = "9.0.0"
 ignore = "0.4.24"
 rayon = "1.12.0"
 regex = { version = "1.13.2", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }

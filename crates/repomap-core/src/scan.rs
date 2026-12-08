@@ -629,9 +629,17 @@ impl TreeIgnores {
     /// the tree; paths are relative to the root. Lines that do not parse are
     /// skipped, as the checkout scanner does.
     pub fn new<'a>(files: impl IntoIterator<Item = (&'a Path, &'a [u8])>) -> Self {
+        Self::build(
+            files
+                .into_iter()
+                .filter(|(path, _)| path.file_name() == Some(REPOMAP_IGNORE_FILE.as_ref())),
+        )
+    }
+
+    /// Builds rules from ignore files of any name.
+    fn build<'a>(files: impl IntoIterator<Item = (&'a Path, &'a [u8])>) -> Self {
         let mut matchers: Vec<(PathBuf, Gitignore)> = files
             .into_iter()
-            .filter(|(path, _)| path.file_name() == Some(REPOMAP_IGNORE_FILE.as_ref()))
             .filter_map(|(path, bytes)| {
                 let dir = path.parent().unwrap_or(Path::new("")).to_path_buf();
                 let mut builder = GitignoreBuilder::new(&dir);
@@ -666,8 +674,129 @@ impl TreeIgnores {
     }
 }
 
+/// What a changed path means for the index, as judged by [`ChangeFilter`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangeKind {
+    /// Cannot affect the analysis: excluded, ignored, a secret, or Git
+    /// internals.
+    Irrelevant,
+    /// A file or directory that the scanner may visit.
+    Source,
+    /// The project configuration file.
+    Config,
+    /// An ignore file: the filter itself must be rebuilt.
+    IgnoreRules,
+    /// Git `HEAD` or refs: the snapshot kind or parent may change.
+    GitState,
+}
+
+/// Decides cheaply whether a changed path can affect a scan, so that a file
+/// watcher does not wake up for build output or dependency folders. It is a
+/// conservative pre-filter: anything it lets through is checked again by
+/// the scan itself. Only the root's ignore files are read; files ignored by
+/// a nested ignore file pass the filter and are dropped by the scan.
+#[derive(Debug, Clone)]
+pub struct ChangeFilter {
+    rules: Arc<Rules>,
+    ignores: Arc<TreeIgnores>,
+}
+
+impl ChangeFilter {
+    /// Classifies `rel`, a path relative to the root.
+    pub fn classify(&self, rel: &Path) -> ChangeKind {
+        let mut parts = rel.components().map(|c| c.as_os_str());
+        let first = parts.next();
+        if first == Some(".git".as_ref()) {
+            return match parts.next().and_then(|p| p.to_str()) {
+                Some("HEAD" | "packed-refs" | "refs") => ChangeKind::GitState,
+                _ => ChangeKind::Irrelevant,
+            };
+        }
+        if rel == Path::new(crate::config::PROJECT_CONFIG_FILE) {
+            return ChangeKind::Config;
+        }
+        if let Some(name) = rel.file_name().and_then(|n| n.to_str())
+            && IGNORE_FILE_NAMES.contains(&name)
+        {
+            return ChangeKind::IgnoreRules;
+        }
+        let excluded = rel
+            .ancestors()
+            .filter(|a| !a.as_os_str().is_empty())
+            .any(|a| self.rules.exclude_dirs.is_match(a));
+        if excluded
+            || self.rules.exclude_files.is_match(rel)
+            || self.rules.secrets.is_match(rel)
+            || self.ignores.is_ignored(rel)
+        {
+            return ChangeKind::Irrelevant;
+        }
+        ChangeKind::Source
+    }
+}
+
+/// Ignore files whose change can alter what is scanned.
+const IGNORE_FILE_NAMES: [&str; 3] = [".gitignore", ".ignore", REPOMAP_IGNORE_FILE];
+
+impl Scanner {
+    /// A [`ChangeFilter`] with this scanner's rules and the root's ignore
+    /// files as they are now.
+    pub fn change_filter(&self) -> ChangeFilter {
+        let names: &[&str] = if self.respect_gitignore {
+            &IGNORE_FILE_NAMES
+        } else {
+            &[REPOMAP_IGNORE_FILE]
+        };
+        let files: Vec<(PathBuf, Vec<u8>)> = names
+            .iter()
+            .filter_map(|name| {
+                let bytes = std::fs::read(self.root.join(name)).ok()?;
+                Some((PathBuf::from(name), bytes))
+            })
+            .collect();
+        ChangeFilter {
+            rules: Arc::clone(&self.rules),
+            ignores: Arc::new(TreeIgnores::build(
+                files.iter().map(|(p, b)| (p.as_path(), b.as_slice())),
+            )),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn change_filter_skips_build_output_and_git_internals() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(root, ".gitignore", b"*.log\n");
+        write(root, "src/lib.rs", b"fn main() {}");
+        let filter = Scanner::new(root, &Config::default())
+            .unwrap()
+            .change_filter();
+        let kind = |rel: &str| filter.classify(Path::new(rel));
+        assert_eq!(kind("src/lib.rs"), ChangeKind::Source);
+        assert_eq!(kind("src"), ChangeKind::Source);
+        assert_eq!(kind("target/debug/app"), ChangeKind::Irrelevant);
+        assert_eq!(kind("node_modules/x/index.js"), ChangeKind::Irrelevant);
+        assert_eq!(kind("debug.log"), ChangeKind::Irrelevant);
+        assert_eq!(kind(".env"), ChangeKind::Irrelevant);
+        assert_eq!(kind(".git/index"), ChangeKind::Irrelevant);
+        assert_eq!(kind(".git/objects/ab/cdef"), ChangeKind::Irrelevant);
+        assert_eq!(kind(".git/HEAD"), ChangeKind::GitState);
+        assert_eq!(kind(".git/refs/heads/main"), ChangeKind::GitState);
+        assert_eq!(kind("repomap.toml"), ChangeKind::Config);
+        assert_eq!(kind("sub/repomap.toml"), ChangeKind::Source);
+        assert_eq!(kind(".gitignore"), ChangeKind::IgnoreRules);
+        assert_eq!(kind("pkg/.repomapignore"), ChangeKind::IgnoreRules);
+
+        // Without gitignore support only .repomapignore applies.
+        let mut config = Config::default();
+        config.scan.respect_gitignore = false;
+        let filter = Scanner::new(root, &config).unwrap().change_filter();
+        assert_eq!(filter.classify(Path::new("debug.log")), ChangeKind::Source);
+    }
+
     #[test]
     fn tree_ignores_follow_nesting_and_negation() {
         let root_rules: &[u8] = b"*.log\n!keep.log\n";

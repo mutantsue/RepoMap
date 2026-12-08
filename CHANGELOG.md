@@ -123,3 +123,9 @@ explicitly.
   tracing and flow diff with change colours, icons, and a legend, impact with
   evidence, and context preview, build, and copy. Analyzing a past commit from
   Git objects now applies that commit's own `.repomapignore` files.
+- File watching: `repomap watch` and the desktop's Project → Watch for changes
+  update the index after edits, with debounce and coalescing (`[watch]`
+  settings), filtering of excluded, ignored, and Git-internal paths, a rescan
+  when events are lost, live reload of `repomap.toml` that keeps the previous
+  configuration when the new one is invalid, and retry when the project is
+  locked. `--format json` streams one envelope per line.
