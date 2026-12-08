@@ -1,0 +1,139 @@
+//! Command-line definitions.
+
+use std::path::PathBuf;
+
+use clap::{Args, Parser, Subcommand, ValueEnum};
+
+/// Temporal code intelligence for local repositories.
+#[derive(Debug, Parser)]
+#[command(
+    name = "repomap",
+    version,
+    arg_required_else_help = true,
+    after_help = "Exit codes: 0 success, 1 runtime error, 2 usage error, 3 partial result, \
+                  4 project locked, 5 not indexed, 130 cancelled.\n\
+                  Documentation: https://github.com/mutantsue/RepoMap/blob/main/docs/cli.md"
+)]
+pub struct Cli {
+    /// Options shared by all commands.
+    #[command(flatten)]
+    pub global: GlobalArgs,
+
+    /// The command to run.
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+/// Options shared by all commands.
+#[derive(Debug, Args)]
+pub struct GlobalArgs {
+    /// Output format.
+    #[arg(long, global = true, value_enum, default_value_t = Format::Text)]
+    pub format: Format,
+
+    /// Write data to a file instead of stdout.
+    #[arg(long, global = true, value_name = "FILE")]
+    pub output: Option<PathBuf>,
+
+    /// Additional configuration file (highest precedence after options).
+    #[arg(long, global = true, value_name = "FILE")]
+    pub config: Option<PathBuf>,
+
+    /// Worker threads (0 = automatic).
+    #[arg(long, global = true, value_name = "N")]
+    pub threads: Option<usize>,
+
+    /// Time budget in seconds.
+    #[arg(long, global = true, value_name = "SECS")]
+    pub timeout: Option<u64>,
+
+    /// Only print errors on stderr.
+    #[arg(short, long, global = true, conflicts_with = "verbose")]
+    pub quiet: bool,
+
+    /// Print more diagnostics on stderr (repeat for more).
+    #[arg(short, long, global = true, action = clap::ArgAction::Count)]
+    pub verbose: u8,
+}
+
+/// Output format for data on stdout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Format {
+    /// Human-readable text.
+    Text,
+    /// JSON with a versioned envelope.
+    Json,
+}
+
+/// Available commands.
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Scan files and report what would be analyzed (writes nothing).
+    Scan(ScanArgs),
+    /// Show project, index, and snapshot status.
+    Info(PathArg),
+    /// Check the environment and this build's capabilities.
+    Doctor,
+    /// Manage index data.
+    #[command(subcommand)]
+    Cache(CacheCommand),
+}
+
+/// A project path argument.
+#[derive(Debug, Args)]
+pub struct PathArg {
+    /// Project root directory.
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+}
+
+/// Arguments of `scan`.
+#[derive(Debug, Args)]
+pub struct ScanArgs {
+    /// Project root directory.
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+
+    /// List every accepted file.
+    #[arg(long)]
+    pub list: bool,
+
+    /// List every skipped path with its reason.
+    #[arg(long)]
+    pub show_skipped: bool,
+}
+
+/// `cache` subcommands.
+#[derive(Debug, Subcommand)]
+pub enum CacheCommand {
+    /// Delete index data for a project. Source files are never touched.
+    Clear(CacheClearArgs),
+}
+
+/// Arguments of `cache clear`.
+#[derive(Debug, Args)]
+pub struct CacheClearArgs {
+    /// Project root directory.
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+
+    /// Do not ask for confirmation (required when stdin is not a terminal).
+    #[arg(short, long)]
+    pub yes: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn command_definition_is_valid() {
+        Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn reports_workspace_version() {
+        assert_eq!(Cli::command().get_version(), Some(repomap_core::VERSION));
+    }
+}

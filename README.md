@@ -50,7 +50,8 @@ code modification, being an IDE, or presenting static analysis as runtime tracin
 
 | Capability | CLI | Desktop | Status |
 |---|---|---|---|
-| Repository scan (gitignore, `.repomapignore`, binary/secret exclusion) | `scan` | — | planned (v0.1) |
+| Repository scan (gitignore, `.repomapignore`, binary/secret exclusion) | `scan` | — | available |
+| Project status, environment check, cache removal | `info`, `doctor`, `cache clear` | — | available |
 | Symbol and dependency index | `index`, `graph` | Architecture | planned (v0.2) |
 | Snapshot model (Git commits, worktree, non-Git projects) | `snapshot list` | History | planned (v0.2) |
 | Incremental re-analysis | `update` | background | planned (v0.3) |
@@ -116,10 +117,20 @@ Linux desktop builds need the usual windowing libraries at runtime
 (X11 or Wayland, plus `libxkbcommon`). Details will be kept in
 [docs/platforms.md](docs/platforms.md) once the desktop app lands.
 
-## Usage (planned CLI contract)
+## Usage
+
+Available now:
 
 ```bash
-repomap scan ./project
+repomap scan ./project --list
+repomap info ./project
+repomap doctor
+repomap cache clear ./project --yes
+```
+
+Planned (see the [roadmap](docs/roadmap.md)):
+
+```bash
 repomap index ./project
 repomap update ./project
 repomap search ./project --query AuthService

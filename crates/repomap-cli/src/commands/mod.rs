@@ -1,0 +1,27 @@
+//! Command implementations: translate arguments into engine calls and
+//! engine results into reports.
+
+pub mod cache;
+pub mod doctor;
+pub mod info;
+pub mod scan;
+
+use std::path::Path;
+
+use anyhow::Result;
+use repomap_core::Config;
+use repomap_engine::Engine;
+
+use crate::args::GlobalArgs;
+
+/// Loads configuration for a project and applies command-line overrides.
+pub fn load_config(engine: &Engine, root: Option<&Path>, global: &GlobalArgs) -> Result<Config> {
+    let (mut config, sources) = engine.load_config(root, global.config.as_deref())?;
+    for source in sources {
+        tracing::debug!(file = %source.display(), "loaded configuration");
+    }
+    if let Some(threads) = global.threads {
+        config.analysis.threads = threads;
+    }
+    Ok(config)
+}

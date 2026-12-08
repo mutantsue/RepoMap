@@ -66,8 +66,10 @@ exit code 2 and lists candidates with ids and paths.
 
 - **stdout** carries data only. **stderr** carries progress and diagnostics.
 - Progress indicators are shown only when stderr is a terminal.
-- Commands never prompt. Destructive operations (`cache clear`, unpinning)
-  require `--yes` when stdin is not a terminal.
+- Commands never prompt, except destructive operations (`cache clear`,
+  unpinning) when stdin is a terminal and `--yes` was not given. In
+  non-interactive use those operations fail with exit code 2 unless `--yes`
+  is passed.
 
 ### JSON envelope
 

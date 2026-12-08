@@ -4,35 +4,91 @@
 //! exit codes. All behavior lives in `repomap-engine`. The command contract is
 //! documented in `docs/cli.md`.
 
+mod args;
+mod commands;
+mod exit;
+mod output;
+
+use std::process::ExitCode;
+use std::time::Duration;
+
+use anyhow::Result;
 use clap::Parser;
+use repomap_core::CancellationToken;
+use repomap_engine::Engine;
 
-/// Temporal code intelligence for local repositories.
-#[derive(Debug, Parser)]
-#[command(
-    name = "repomap",
-    version,
-    arg_required_else_help = true,
-    after_help = "Commands are being added milestone by milestone; see docs/roadmap.md."
-)]
-struct Cli {}
+use crate::args::{CacheCommand, Cli, Command};
+use crate::output::Output;
 
-fn main() -> anyhow::Result<()> {
-    let _cli = Cli::parse();
-    Ok(())
-}
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    init_logging(&cli.global);
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use clap::CommandFactory;
-
-    #[test]
-    fn command_definition_is_valid() {
-        Cli::command().debug_assert();
+    let cancel = CancellationToken::new();
+    install_interrupt_handler(&cancel);
+    if let Some(secs) = cli.global.timeout {
+        let timer = cancel.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(secs));
+            timer.cancel();
+        });
     }
 
-    #[test]
-    fn reports_workspace_version() {
-        assert_eq!(Cli::command().get_version(), Some(repomap_core::VERSION));
+    match run(&cli, &cancel) {
+        Ok(code) => ExitCode::from(code),
+        Err(err) => {
+            let code = exit::for_error(&err);
+            if code == exit::CANCELLED {
+                eprintln!("repomap: cancelled");
+            } else {
+                eprintln!("repomap: error: {err:#}");
+            }
+            ExitCode::from(code)
+        }
+    }
+}
+
+fn run(cli: &Cli, cancel: &CancellationToken) -> Result<u8> {
+    let engine = Engine::from_env()?;
+    let mut out = Output::new(&cli.global)?;
+    match &cli.command {
+        Command::Scan(args) => commands::scan::run(&engine, args, &cli.global, cancel, &mut out),
+        Command::Info(args) => commands::info::run(&engine, args, &mut out),
+        Command::Doctor => commands::doctor::run(&engine, &mut out),
+        Command::Cache(CacheCommand::Clear(args)) => {
+            commands::cache::clear(&engine, args, &mut out)
+        }
+    }
+}
+
+fn init_logging(global: &args::GlobalArgs) {
+    let level = match (global.quiet, global.verbose) {
+        (true, _) => tracing::Level::ERROR,
+        (false, 0) => tracing::Level::WARN,
+        (false, 1) => tracing::Level::INFO,
+        (false, 2) => tracing::Level::DEBUG,
+        (false, _) => tracing::Level::TRACE,
+    };
+    tracing_subscriber::fmt()
+        .with_max_level(level)
+        .with_writer(std::io::stderr)
+        .with_target(false)
+        .without_time()
+        .init();
+}
+
+fn install_interrupt_handler(cancel: &CancellationToken) {
+    let token = cancel.clone();
+    let mut interrupted = false;
+    let result = ctrlc::set_handler(move || {
+        if interrupted {
+            // Second Ctrl+C: exit immediately.
+            std::process::exit(i32::from(exit::CANCELLED));
+        }
+        interrupted = true;
+        token.cancel();
+    });
+    if let Err(err) = result {
+        tracing::debug!(%err, "could not install interrupt handler");
     }
 }

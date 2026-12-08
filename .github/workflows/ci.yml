@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -76,7 +77,13 @@ jobs:
         run: cargo test --workspace --locked
       - name: CLI smoke test
         shell: bash
-        run: ./target/debug/repomap --version
+        env:
+          REPOMAP_DATA_DIR: ${{ runner.temp }}/repomap-data
+          REPOMAP_CONFIG_DIR: ${{ runner.temp }}/repomap-config
+        run: |
+          ./target/debug/repomap --version
+          ./target/debug/repomap doctor
+          ./target/debug/repomap scan tests/fixtures/basic --format json --list
 
   deny:
     name: Dependency policy

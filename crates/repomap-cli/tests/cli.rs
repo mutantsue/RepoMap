@@ -1,0 +1,221 @@
+//! CLI contract tests: output shapes, stdout/stderr separation, exit codes.
+//!
+//! Every test runs with isolated data and configuration directories.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::path::{Path, PathBuf};
+
+use assert_cmd::Command;
+use serde_json::Value;
+
+fn fixture(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures")
+        .join(name)
+}
+
+struct Env {
+    _dir: tempfile::TempDir,
+    data: PathBuf,
+    config: PathBuf,
+}
+
+impl Env {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        let config = dir.path().join("config");
+        Self {
+            _dir: dir,
+            data,
+            config,
+        }
+    }
+
+    fn cmd(&self) -> Command {
+        let mut cmd = Command::cargo_bin("repomap").unwrap();
+        cmd.env("REPOMAP_DATA_DIR", &self.data)
+            .env("REPOMAP_CONFIG_DIR", &self.config);
+        cmd
+    }
+
+    fn json(&self, args: &[&str]) -> Value {
+        let output = self
+            .cmd()
+            .args(args)
+            .args(["--format", "json"])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice(&output.stdout).expect("stdout is pure JSON")
+    }
+}
+
+fn path_list(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["path"].as_str().unwrap().replace('\\', "/"))
+        .collect()
+}
+
+#[test]
+fn scan_fixture_produces_identical_logical_results() {
+    let env = Env::new();
+    let json = env.json(&[
+        "scan",
+        fixture("basic").to_str().unwrap(),
+        "--list",
+        "--show-skipped",
+    ]);
+
+    assert_eq!(json["schema_version"], 1);
+    assert_eq!(json["command"], "scan");
+    assert_eq!(json["truncated"], false);
+    let data = &json["data"];
+    assert_eq!(
+        path_list(&data["file_list"]),
+        vec![
+            ".repomapignore",
+            "README.md",
+            "app/__init__.py",
+            "app/api.py",
+            "app/service.py",
+            "src/auth.rs",
+            "src/main.rs",
+            "web/index.ts",
+            "web/util.ts",
+        ]
+    );
+    assert_eq!(data["files"], 9);
+    assert_eq!(data["languages"]["python"], 3);
+    assert_eq!(data["languages"]["rust"], 2);
+    assert_eq!(data["languages"]["typescript"], 2);
+    assert_eq!(data["skipped"]["secret"], 1);
+    assert_eq!(data["skipped"]["binary"], 1);
+
+    let skipped: Vec<(String, String)> = data["skipped_list"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            (
+                s["path"].as_str().unwrap().replace('\\', "/"),
+                s["reason"].as_str().unwrap().into(),
+            )
+        })
+        .collect();
+    assert!(skipped.contains(&("keys/server.key".into(), "secret".into())));
+    assert!(skipped.contains(&("assets/logo.png".into(), "binary".into())));
+}
+
+#[test]
+fn scan_writes_nothing() {
+    let env = Env::new();
+    env.cmd()
+        .args(["scan", fixture("basic").to_str().unwrap()])
+        .assert()
+        .success();
+    assert!(!env.data.exists(), "scan must not create index data");
+}
+
+#[test]
+fn text_output_keeps_diagnostics_off_stdout() {
+    let env = Env::new();
+    let output = env
+        .cmd()
+        .args(["scan", fixture("basic").to_str().unwrap(), "-v"])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stdout.contains("Files:  9"));
+    assert!(!stdout.contains("keys/server.key"), "skipped paths are diagnostics");
+    assert!(stderr.contains("info[secret-file] keys/server.key") || stderr.contains("keys\\server.key"));
+}
+
+#[test]
+fn output_option_writes_to_file() {
+    let env = Env::new();
+    let out = env.data.parent().unwrap().join("scan.json");
+    env.cmd()
+        .args([
+            "scan",
+            fixture("basic").to_str().unwrap(),
+            "--format",
+            "json",
+            "--output",
+        ])
+        .arg(&out)
+        .assert()
+        .success()
+        .stdout("");
+    let json: Value = serde_json::from_slice(&std::fs::read(out).unwrap()).unwrap();
+    assert_eq!(json["data"]["files"], 9);
+}
+
+#[test]
+fn info_reports_unindexed_project() {
+    let env = Env::new();
+    let json = env.json(&["info", fixture("basic").to_str().unwrap()]);
+    assert_eq!(json["command"], "info");
+    assert_eq!(json["data"]["indexed"], false);
+    assert_eq!(json["data"]["snapshots"], 0);
+}
+
+#[test]
+fn doctor_is_healthy() {
+    let env = Env::new();
+    let json = env.json(&["doctor"]);
+    let checks = json["data"]["checks"].as_array().unwrap();
+    assert!(checks.iter().all(|c| c["status"] != "fail"), "{checks:?}");
+}
+
+#[test]
+fn cache_clear_requires_yes_when_not_interactive() {
+    let env = Env::new();
+    env.cmd()
+        .args(["cache", "clear", fixture("basic").to_str().unwrap()])
+        .write_stdin("")
+        .assert()
+        .code(2);
+    let json = env.json(&[
+        "cache",
+        "clear",
+        fixture("basic").to_str().unwrap(),
+        "--yes",
+    ]);
+    assert_eq!(json["data"]["existed"], false);
+}
+
+#[test]
+fn usage_errors_exit_with_2() {
+    let env = Env::new();
+    env.cmd().args(["scan", "--no-such-flag"]).assert().code(2);
+    env.cmd()
+        .args(["info", "/definitely/not/here"])
+        .assert()
+        .code(2);
+    env.cmd().assert().code(2);
+}
+
+#[test]
+fn invalid_configuration_is_a_usage_error() {
+    let env = Env::new();
+    let config = env.data.parent().unwrap().join("bad.toml");
+    std::fs::write(&config, "[privacy]\nnetwork_access = true\n").unwrap();
+    let output = env
+        .cmd()
+        .args(["scan", fixture("basic").to_str().unwrap(), "--config"])
+        .arg(&config)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("network_access"));
+}

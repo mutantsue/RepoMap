@@ -11,10 +11,17 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+rusqlite.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
 repomap-core.workspace = true
 repomap-analysis.workspace = true
 repomap-storage.workspace = true
 repomap-history.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

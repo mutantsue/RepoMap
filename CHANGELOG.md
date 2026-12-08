@@ -35,3 +35,7 @@ explicitly.
 - SQLite temporal index schema v1 with forward-only migrations, WAL, a project
   registry, a per-project writer lock, lossless path storage, and safe cache
   removal.
+- CLI commands scan, info, doctor, and cache clear with text and versioned
+  JSON output, stdout/stderr separation, stable exit codes, Ctrl+C and
+  --timeout cancellation, and contract tests against a committed cross-
+  platform fixture.
