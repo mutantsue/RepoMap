@@ -51,7 +51,7 @@ long-term consequences are recorded as ADRs in [`adr/`](adr/).
 | `repomap-history` | lib | Snapshot identity (Git commit, worktree, local), Git access via `gix`, change detection, invalidation, lineage mapping, snapshot reconstruction, retention, diff. | `core`, `analysis`, `storage` |
 | `repomap-engine` | lib | Application services used by every front end: open/close projects, run and cancel tasks with progress, query API, AI context builder, exporters, file watching. | all library crates |
 | `repomap-cli` | bin `repomap` | Argument parsing, output formatting (text/JSON), exit codes. No business logic. | `engine`, `core` |
-| `repomap-desktop` | bin `repomap-desktop` | Native GUI. Renders engine query results; runs engine tasks in the background. No business logic. | `engine`, `core` |
+| `repomap-desktop` | lib + bin `repomap-desktop` | Native GUI. Renders engine query results; runs engine tasks on a background task queue with progress and cancellation. No business logic. | `engine`, `core` |
 
 Dependency rules are enforced by Cargo (crates cannot depend on what they do
 not declare) and by review:

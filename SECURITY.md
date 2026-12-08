@@ -48,6 +48,7 @@ Reporters are credited in the advisory unless they prefer otherwise.
 | Source access | Project files are opened read-only. RepoMap never writes, moves, or deletes source files. |
 | Code execution | RepoMap never runs repository code, build scripts, package managers, Git hooks, or macros. |
 | Network | No network access by default. Networking crates are banned in the dependency policy ([`deny.toml`](deny.toml)), and Git support is built without transport features. |
+| Desktop app | The desktop app uses the same engine and read-only guarantees as the CLI. The only inter-process communication is the system folder dialog (on Linux, the XDG desktop portal over the local session D-Bus); no network is involved. Preferences (theme, scale, recent project paths) are stored in `desktop.json` in the configuration directory. |
 | Telemetry | None. There is no opt-out because there is nothing to opt out of. |
 | Symlinks | Symlinks are not followed by default. When enabled, links that resolve outside the project root are rejected, and link cycles are detected. |
 | Secrets | Common secret files (`.env*`, `*.pem`, `*.key`, and similar) are excluded from scanning by default. |

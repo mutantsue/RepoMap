@@ -106,3 +106,7 @@ explicitly.
   budget with an omission list. Every included text passes a secret scanner;
   `--preview` shows the plan without code; Markdown, text, Mermaid, and JSON
   output.
+- Desktop application shell: navigator, main view, inspector, and task bar;
+  open folder (system dialog or typed path), recent projects, settings (theme,
+  interface scale) in `desktop.json`, background task queue with progress and
+  cancellation, keyboard shortcuts.

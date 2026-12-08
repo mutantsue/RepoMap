@@ -51,7 +51,8 @@ code modification, being an IDE, or presenting static analysis as runtime tracin
 | Capability | CLI | Desktop | Status |
 |---|---|---|---|
 | Repository scan (gitignore, `.repomapignore`, binary/secret exclusion) | `scan` | — | available |
-| Project status, environment check, cache removal | `info`, `doctor`, `cache clear` | — | available |
+| Project status, environment check, cache removal | `info`, `doctor`, `cache clear` | Overview | available |
+| Desktop shell: open folder, recent projects, background tasks with progress and cancel, light/dark, scaling, keyboard navigation | — | all views | available |
 | Symbol and dependency index (Rust, Python, JavaScript, TypeScript) | `index`, `graph` | Architecture | available (CLI) |
 | Snapshot DAG: Git commits (incl. merges), worktree state, local snapshots, past commits on demand | `index [--rev]`, `snapshot list` | History | available (CLI) |
 | Retention: pinning, age/count/size limits, reconstructible garbage collection | `snapshot pin\|unpin\|gc` | History | available (CLI) |
@@ -115,23 +116,15 @@ Binaries are written to `target/release/repomap` (CLI) and
 `target/release/repomap-desktop` (GUI).
 
 Linux desktop builds need the usual windowing libraries at runtime
-(X11 or Wayland, plus `libxkbcommon`). Details will be kept in
-[docs/platforms.md](docs/platforms.md) once the desktop app lands.
+(X11 or Wayland, `libxkbcommon`, and OpenGL). See
+[docs/platforms.md](docs/platforms.md).
 
 ## Usage
 
-Available now:
+### Command line
 
 ```bash
 repomap scan ./project --list
-repomap info ./project
-repomap doctor
-repomap cache clear ./project --yes
-```
-
-Planned (see the [roadmap](docs/roadmap.md)):
-
-```bash
 repomap index ./project
 repomap update ./project
 repomap search ./project --query AuthService
@@ -140,12 +133,45 @@ repomap diff ./project --from HEAD~1 --to WORKTREE
 repomap flow ./project --symbol AuthService --direction callers --depth 4
 repomap history ./project --symbol AuthService
 repomap context ./project --symbol AuthService --include-history --include-flow
+repomap info ./project
+repomap doctor
+repomap cache clear ./project --yes
+```
+
+Planned (see the [roadmap](docs/roadmap.md)):
+
+```bash
+repomap watch ./project
 repomap export ./project --format mermaid
 ```
 
 All commands support `--format json` with a versioned schema, keep data on
 stdout and diagnostics on stderr, and use stable exit codes. The full contract
 is in [docs/cli.md](docs/cli.md).
+
+### Desktop app
+
+Run `repomap-desktop`, then open a folder with **File → Open folder…**
+(`Ctrl+O`), by typing its path on the start screen, or from the recent
+projects list. Indexing and updates (`F5`) run in the background; the task bar
+shows progress and every task can be cancelled (`Esc`). The window is split
+into a navigator, the main view, an inspector (`Ctrl+I`), and the task bar.
+
+| Shortcut | Action |
+|---|---|
+| `Ctrl+O` | Open folder |
+| `F5` | Index or update the project |
+| `Ctrl+1`, `Ctrl+2`, … | Switch view |
+| `Ctrl+I` | Show or hide the inspector |
+| `Ctrl+,` | Settings (theme, interface scale, recent projects) |
+| `Ctrl+W` | Close project |
+| `Esc` | Cancel running tasks |
+| `F1` | List all shortcuts |
+| `Ctrl` + `+` / `-` / `0` | Zoom in, out, reset |
+
+On macOS, `Cmd` replaces `Ctrl`. Settings are stored in `desktop.json` in the
+RepoMap configuration directory. Platform notes are in
+[docs/platforms.md](docs/platforms.md).
 
 ## Configuration
 
@@ -178,6 +204,7 @@ common secret files, and makes no network connections. Read
 - [Requirements summary](docs/requirements.md)
 - [Temporal data model](docs/data-model.md)
 - [CLI contract](docs/cli.md)
+- [Platform notes](docs/platforms.md)
 - [Language support](docs/language-support.md)
 - [Roadmap](docs/roadmap.md)
 - [Architecture decision records](docs/adr/)
