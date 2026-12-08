@@ -1,15 +1,32 @@
 //! Core building blocks shared by every RepoMap crate.
 //!
-//! This crate owns the domain vocabulary (identifiers, analysis levels, and,
-//! as the roadmap progresses, entities, edges, snapshots, configuration, the
-//! file scanner, and platform paths). It has no knowledge of storage, Git, or
-//! user interfaces, which keeps it cheap to depend on and easy to test.
+//! This crate owns the domain vocabulary (identifiers, entities, edges,
+//! snapshots, analysis levels, languages, diagnostics), configuration, budgets
+//! and cancellation, and platform paths. It has no knowledge of storage, Git,
+//! or user interfaces, which keeps it cheap to depend on and easy to test.
 
+pub mod budget;
+pub mod config;
+pub mod diagnostic;
+pub mod error;
 pub mod ids;
+pub mod language;
 pub mod level;
+pub mod model;
+pub mod paths;
 
+pub use budget::{Budget, CancellationToken, Cancelled, Truncation};
+pub use config::{Config, ConfigLoader};
+pub use diagnostic::{Diagnostic, Severity};
+pub use error::{Error, Result};
 pub use ids::{EdgeId, EntityId, ProjectId, SnapshotId, VersionId};
+pub use language::{Language, Priority};
 pub use level::AnalysisLevel;
+pub use model::{
+    Confidence, EdgeKind, EntityKind, LineageRelation, Resolution, SnapshotKind, SnapshotStatus,
+    Span, SymbolKind,
+};
+pub use paths::AppDirs;
 
 /// The RepoMap version this crate was built as.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

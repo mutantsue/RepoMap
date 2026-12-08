@@ -24,3 +24,7 @@ explicitly.
   `cargo-deny` policy that bans networking and TLS crates.
 - Dependabot configuration, CODEOWNERS, and issue and pull request
   templates.
+- Core domain model (entities, edges, resolution and confidence, snapshots,
+  lineage relations, spans), language detection, diagnostics, budgets with
+  cancellation and truncation markers, layered and validated configuration,
+  and per-OS data directories.
