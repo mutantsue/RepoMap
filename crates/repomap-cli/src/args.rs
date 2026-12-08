@@ -105,6 +105,36 @@ pub enum Command {
     Context(ContextArgs),
     /// Watch for file changes and update the index incrementally.
     Watch(WatchArgs),
+    /// Code health metrics, change frequency, and hotspots.
+    Metrics(MetricsArgs),
+}
+
+/// Arguments of `metrics`.
+#[derive(Debug, Args)]
+pub struct MetricsArgs {
+    /// Project root directory.
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+    /// Revision to measure (default: the current snapshot).
+    #[arg(long, value_name = "REV")]
+    pub rev: Option<String>,
+    /// Compare with this revision (a branch, a commit, `snap:<id>`).
+    #[arg(long, value_name = "REV")]
+    pub compare: Option<String>,
+    /// Only files under this project-relative path.
+    #[arg(long, value_name = "PATH")]
+    pub scope: Option<PathBuf>,
+    /// Rows per list.
+    #[arg(long, default_value_t = 20, value_name = "N")]
+    pub limit: usize,
+    /// Commits to read for change frequency (default from
+    /// `metrics.history_commits`; 0 turns it off).
+    #[arg(long, value_name = "N")]
+    pub history: Option<usize>,
+    /// Count calls that are only candidate resolutions in fan-in and
+    /// fan-out.
+    #[arg(long)]
+    pub include_candidates: bool,
 }
 
 /// How `context` renders text output.

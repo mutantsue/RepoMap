@@ -117,7 +117,7 @@ entity_versions(id, entity_id,
                 body_fingerprint BLOB NULL,          -- normalized AST of body
                 interface_fingerprint BLOB NULL,     -- public surface (files/modules)
                 analysis_level INTEGER,              -- 1..5
-                metrics TEXT NULL)                   -- JSON: loc, complexity, nesting, ...
+                metrics TEXT NULL)                   -- JSON: lines; complexity, nesting (functions)
 ```
 
 ### Edges

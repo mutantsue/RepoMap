@@ -66,7 +66,7 @@ code modification, being an IDE, or presenting static analysis as runtime tracin
 | Search: names, paths, camel-case words, and code text | `search` | Search | available |
 | AI context builder (ranked, budgeted, secret-redacted, previewable) | `context` | AI Context | available |
 | File watching (debounced, filtered, rescan on missed events, live configuration reload) | `watch` | Project → Watch for changes | available |
-| Code health metrics and Git hotspots | `metrics` | Code Health, Git | planned (v0.6) |
+| Code health metrics (size, complexity, nesting, fan-in/out, flags), change frequency, hotspots, branch comparison | `metrics` | Code Health, Git | available |
 | Export (Markdown, JSON, Mermaid, CSV, DOT, GraphML) | `export` | Export | planned (v0.6) |
 
 ## Language support
@@ -138,6 +138,7 @@ repomap info ./project
 repomap doctor
 repomap cache clear ./project --yes
 repomap watch ./project
+repomap metrics ./project --compare main
 ```
 
 Planned (see the [roadmap](docs/roadmap.md)):
@@ -166,7 +167,7 @@ the choice is remembered.
 | `Ctrl+O` | Open folder |
 | `F5` | Index or update the project |
 | `Ctrl+1` … `Ctrl+9` | Overview, Search, Symbols, Architecture, Code, Changes, History, Flow, Impact |
-| `Ctrl+Shift+A` | AI Context |
+| `Ctrl+Shift+H`, `Ctrl+Shift+G`, `Ctrl+Shift+A` | Code Health, Git, AI Context |
 | `Ctrl+F` | Search |
 | `Ctrl+I` | Show or hide the inspector |
 | `Ctrl+,` | Settings (theme, interface scale, recent projects) |

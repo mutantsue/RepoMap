@@ -34,6 +34,14 @@ release.
 | C / C++ | P1 | `.c`, `.h`, `.cc`, `.cpp`, `.hpp`, ... | L2 | planned | `#include` edges; no preprocessor evaluation. |
 | Kotlin, Swift, PHP, Ruby, SQL | P2 | — | L2 | roadmap | |
 
+## Code metrics
+
+Languages at L2 get per-function complexity and nesting (`repomap
+metrics`); the branch points counted are listed in [cli.md](cli.md#metrics).
+Languages at L1 contribute lines and change frequency only. Complexity
+depends on the grammar's node kinds, so compare it within a language rather
+than across languages.
+
 ## Known limits of static flow
 
 The following are recorded as candidates or unresolved boundaries, never as

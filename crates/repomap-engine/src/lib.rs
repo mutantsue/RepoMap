@@ -16,6 +16,7 @@ pub mod flow;
 pub mod graph;
 pub mod impact;
 pub mod index;
+pub mod metrics;
 pub mod project;
 pub mod retention;
 pub mod search;
@@ -42,6 +43,7 @@ pub use flow::{FlowDiffReport, FlowDiffRequest, FlowReport, PathsReport};
 pub use graph::{GraphLevel, GraphRequest, GraphView};
 pub use impact::{ImpactReport, ImpactRequest};
 pub use index::{IncrementalStats, IndexMode, IndexReport, Progress};
+pub use metrics::{MetricsReport, MetricsRequest};
 pub use repomap_history::diff::{
     Change, Counts, EdgeChange, FileChange, SnapshotDiff, SourceState, SymbolChange,
 };
@@ -210,6 +212,18 @@ impl Engine {
         cancel: &CancellationToken,
     ) -> Result<DiffReport> {
         changes::diff(&self.dirs, root, config, request, cancel)
+    }
+
+    /// Code health metrics, change frequency, and hotspots of a revision,
+    /// optionally compared with a base revision.
+    pub fn metrics(
+        &self,
+        root: &Path,
+        config: &Config,
+        request: &MetricsRequest,
+        cancel: &CancellationToken,
+    ) -> Result<MetricsReport> {
+        metrics::run(&self.dirs, root, config, request, cancel)
     }
 
     /// Git commits reachable from `HEAD`, newest first, with the snapshot

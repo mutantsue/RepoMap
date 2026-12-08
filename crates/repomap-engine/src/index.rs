@@ -1009,7 +1009,7 @@ fn records(results: &[FileResult], graph: &ResolvedGraph) -> SnapshotContent {
                 body_fingerprint: Some(decl.body_fingerprint),
                 interface_fingerprint: None,
                 level: parsed.level,
-                metrics: Some(format!("{{\"lines\":{}}}", decl.span.line_count())),
+                metrics: Some(symbol_metrics(decl)),
             });
             decl_keys.push(key);
         }
@@ -1076,6 +1076,24 @@ fn snapshot_commit(conn: &rusqlite::Connection, snapshot: SnapshotId) -> Result<
         |r| r.get(0),
     )
     .map_err(|e| repomap_storage::Error::from(e).into())
+}
+
+/// Metrics JSON stored with a symbol version.
+fn symbol_metrics(decl: &repomap_analysis::Declaration) -> String {
+    match decl.complexity {
+        Some(c) => format!(
+            "{{\"lines\":{},\"complexity\":{},\"nesting\":{}}}",
+            decl.span.line_count(),
+            c.cyclomatic,
+            c.nesting
+        ),
+        // A function without a body: measured, but nothing to measure.
+        None if repomap_analysis::metrics::measured(decl.kind) => format!(
+            "{{\"lines\":{},\"complexity\":null}}",
+            decl.span.line_count()
+        ),
+        None => format!("{{\"lines\":{}}}", decl.span.line_count()),
+    }
 }
 
 #[cfg(test)]

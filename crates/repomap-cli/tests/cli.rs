@@ -768,3 +768,37 @@ fn watch_streams_json_lines_and_stops_on_timeout() {
         .unwrap();
     assert_eq!(updated["data"]["report"]["files"], 1);
 }
+
+#[test]
+fn metrics_reports_complexity_without_git() {
+    let env = Env::new();
+    let src = tempfile::tempdir().unwrap();
+    let root = src.path();
+    std::fs::write(
+        root.join("a.py"),
+        "def fa(x):\n    if x:\n        return 1\n    return 2\n\n\ndef fb():\n    return fa(1)\n",
+    )
+    .unwrap();
+    let path = root.to_str().unwrap();
+    env.json(&["index", path]);
+
+    let report = env.json(&["metrics", path, "--limit", "1"]);
+    let data = &report["data"];
+    assert_eq!(data["summary"]["functions"], 2);
+    let functions = data["functions"].as_array().unwrap();
+    assert_eq!(functions.len(), 1);
+    assert_eq!(functions[0]["qualified_name"], "fa");
+    assert_eq!(functions[0]["complexity"], 2);
+    assert_eq!(functions[0]["fan_in"], 1);
+    assert!(data["history"].is_null());
+    assert!(data["history_note"].as_str().unwrap().contains("Git"));
+
+    let output = env.cmd().args(["metrics", path]).output().unwrap();
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.contains("Most complex functions"), "{text}");
+    assert!(
+        text.contains("Hotspots: not inside a Git work tree"),
+        "{text}"
+    );
+}

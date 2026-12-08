@@ -54,6 +54,12 @@ include_tests = true
 debounce_ms = 400              # quiet period before an update starts
 max_wait_ms = 5000             # update at least this often while events keep coming
 
+[metrics]
+large_function_lines = 60      # longer functions are flagged as large
+complex_function = 10          # cyclomatic complexity at which a function is flagged
+deep_nesting = 4               # control-structure depth at which a function is flagged
+history_commits = 500          # commits read for change frequency; 0 turns hotspots off
+
 [privacy]
 telemetry = false              # there is no telemetry; reserved and always false
 network_access = false

@@ -5,6 +5,8 @@ pub mod changes;
 pub mod code;
 pub mod context;
 pub mod flow;
+pub mod git;
+pub mod health;
 pub mod history;
 pub mod impact;
 pub mod search;

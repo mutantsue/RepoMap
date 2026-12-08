@@ -3,6 +3,7 @@
 use repomap_core::{ContentHash, SymbolKind};
 use tree_sitter::Node;
 
+use crate::metrics;
 use crate::model::{DeclIndex, Declaration, Extraction, Import, Reference, ReferenceKind};
 use crate::parse::{Ctx, span};
 
@@ -65,6 +66,9 @@ impl<'c, 's> Builder<'c, 's> {
     ) -> DeclIndex {
         let decl_fingerprint = self.ctx.header_hash(node, body);
         let body_fingerprint: ContentHash = self.ctx.token_hash(body);
+        let complexity = body
+            .filter(|_| metrics::measured(kind))
+            .and_then(|b| metrics::measure(self.ctx.language, b));
         let index = u32::try_from(self.out.declarations.len()).unwrap_or(u32::MAX);
         self.out.declarations.push(Declaration {
             name: name.to_owned(),
@@ -75,6 +79,7 @@ impl<'c, 's> Builder<'c, 's> {
             exported,
             decl_fingerprint,
             body_fingerprint,
+            complexity,
         });
         index
     }

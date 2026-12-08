@@ -15,7 +15,7 @@ use crate::index::{self, IndexMode, Source};
 use crate::project;
 
 /// A revision resolved to a snapshot.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SnapshotRef {
     /// The revision as given (`HEAD`, `WORKTREE`, `snap:3`, ...).
     pub revision: String,

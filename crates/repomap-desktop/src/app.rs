@@ -15,8 +15,8 @@ use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
 use repomap_engine::project::ProjectInfo;
 use repomap_engine::{
     CommitEntry, ContextBundle, DiffReport, Engine, ErrorKind, FlowDiffReport, FlowReport,
-    HistoryReport, ImpactReport, IndexReport, OutlineReport, Progress, SnapshotEntry, SourceFile,
-    Target,
+    HistoryReport, ImpactReport, IndexReport, MetricsReport, OutlineReport, Progress,
+    SnapshotEntry, SourceFile, Target,
 };
 
 use crate::display;
@@ -28,6 +28,8 @@ use crate::views::changes::ChangesState;
 use crate::views::code::CodeState;
 use crate::views::context::{ContextKey, ContextState};
 use crate::views::flow::{FlowKey, FlowState};
+use crate::views::git::GitState;
+use crate::views::health::HealthState;
 use crate::views::history::{CompareState, HistoryState};
 use crate::views::impact::ImpactState;
 use crate::views::search::{SearchResults, SearchState};
@@ -71,13 +73,17 @@ pub enum View {
     Flow,
     /// What depends on a file or symbol.
     Impact,
+    /// Size, complexity, nesting, and fan-in/out.
+    Health,
+    /// Change frequency, hotspots, and comparison with other revisions.
+    Git,
     /// Context bundles for AI assistants.
     Context,
 }
 
 impl View {
     /// Every view, in navigator order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 12] = [
         Self::Overview,
         Self::Search,
         Self::Symbols,
@@ -87,6 +93,8 @@ impl View {
         Self::History,
         Self::Flow,
         Self::Impact,
+        Self::Health,
+        Self::Git,
         Self::Context,
     ];
 
@@ -102,12 +110,14 @@ impl View {
             Self::History => "History",
             Self::Flow => "Flow",
             Self::Impact => "Impact",
+            Self::Health => "Code Health",
+            Self::Git => "Git",
             Self::Context => "AI Context",
         }
     }
 
-    /// Shortcut that selects the view: Ctrl+1 ... Ctrl+9, and Ctrl+Shift+A
-    /// for the tenth (Ctrl+0 resets the zoom).
+    /// Shortcut that selects the view: Ctrl+1 ... Ctrl+9 for the first
+    /// nine, then Ctrl+Shift with a letter (Ctrl+0 resets the zoom).
     pub fn shortcut(self) -> KeyboardShortcut {
         const KEYS: [Key; 9] = [
             Key::Num1,
@@ -121,10 +131,15 @@ impl View {
             Key::Num9,
         ];
         let index = Self::ALL.iter().position(|view| *view == self).unwrap_or(0);
-        match KEYS.get(index) {
-            Some(key) => KeyboardShortcut::new(Modifiers::COMMAND, *key),
-            None => KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::A),
+        if let Some(key) = KEYS.get(index) {
+            return KeyboardShortcut::new(Modifiers::COMMAND, *key);
         }
+        let letter = match self {
+            Self::Health => Key::H,
+            Self::Git => Key::G,
+            _ => Key::A,
+        };
+        KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, letter)
     }
 }
 
@@ -197,6 +212,10 @@ pub enum Job {
     Impact((Target, u32, bool), Arc<ImpactReport>),
     /// A context bundle or preview.
     Context(ContextKey, Arc<ContextBundle>),
+    /// Metrics of the current snapshot for a scope.
+    Metrics(String, Arc<MetricsReport>),
+    /// Metrics compared with another revision.
+    MetricsCompare(Arc<MetricsReport>),
     /// The watcher stopped.
     Watched,
 }
@@ -228,6 +247,10 @@ pub enum Query {
     Impact,
     /// AI context bundle.
     Context,
+    /// Code health metrics.
+    Metrics,
+    /// Code health comparison with another revision.
+    MetricsCompare,
 }
 
 /// The file, symbol, or graph node the user selected last.
@@ -301,6 +324,8 @@ pub struct App {
     pub(crate) changes: ChangesState,
     pub(crate) flow: FlowState,
     pub(crate) impact: ImpactState,
+    pub(crate) health: HealthState,
+    pub(crate) git: GitState,
     pub(crate) context: ContextState,
     pub(crate) path_input: String,
     pub(crate) picker: Option<Receiver<Option<PathBuf>>>,
@@ -341,6 +366,8 @@ impl App {
             changes: ChangesState::default(),
             flow: FlowState::default(),
             impact: ImpactState::default(),
+            health: HealthState::default(),
+            git: GitState::default(),
             context: ContextState::default(),
             path_input: String::new(),
             picker: None,
@@ -445,7 +472,7 @@ impl App {
     /// Forgets everything derived from the previous snapshot.
     fn reset_views(&mut self) {
         // A comparison names its revisions explicitly; let it finish.
-        let keep = [Query::Diff, Query::FlowDiff];
+        let keep = [Query::Diff, Query::FlowDiff, Query::MetricsCompare];
         let running: Vec<(Query, TaskId)> = self.queries.drain().collect();
         for (kind, id) in running {
             if keep.contains(&kind) {
@@ -471,6 +498,8 @@ impl App {
         self.history = HistoryState::default();
         self.flow = std::mem::take(&mut self.flow).reloaded();
         self.impact = std::mem::take(&mut self.impact).reloaded();
+        self.health = std::mem::take(&mut self.health).reloaded();
+        self.git = std::mem::take(&mut self.git).reloaded();
         self.context = std::mem::take(&mut self.context).reloaded();
         let code_path = self.code.path.take();
         let (line, end_line) = (self.code.line, self.code.end_line);
@@ -574,6 +603,8 @@ impl App {
         self.changes = ChangesState::default();
         self.flow = FlowState::default();
         self.impact = ImpactState::default();
+        self.health = HealthState::default();
+        self.git = GitState::default();
         self.context = ContextState::default();
     }
 
@@ -644,6 +675,8 @@ impl App {
                     View::History => self.history_view(ui),
                     View::Flow => self.flow_view(ui),
                     View::Impact => self.impact_view(ui),
+                    View::Health => self.health_view(ui),
+                    View::Git => self.git_view(ui),
                     View::Context => self.context_view(ui),
                 },
             }
@@ -755,6 +788,12 @@ impl App {
                         self.context.bundle = Some(bundle);
                     }
                 }
+                Ok(Job::Metrics(key, report)) => {
+                    if self.health.key.as_ref() == Some(&key) {
+                        self.health.report = Some(report);
+                    }
+                }
+                Ok(Job::MetricsCompare(report)) => self.apply_metrics_compare(report),
                 Ok(Job::Project { .. } | Job::Watched) | Err(TaskState::Cancelled) => {}
                 Err(TaskState::Failed(message)) => {
                     match kind {

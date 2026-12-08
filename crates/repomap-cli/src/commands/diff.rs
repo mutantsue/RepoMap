@@ -10,7 +10,7 @@ use repomap_history::diff::{Change, SourceState};
 use crate::args::{DiffArgs, GlobalArgs, HistoryArgs};
 use crate::output::{Output, Report};
 
-fn describe(r: &SnapshotRef) -> String {
+pub(crate) fn describe(r: &SnapshotRef) -> String {
     let mut parts = vec![r.kind.as_str().to_owned()];
     if let Some(oid) = &r.git_commit {
         parts.push(oid.chars().take(12).collect());

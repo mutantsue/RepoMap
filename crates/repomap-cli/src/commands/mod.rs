@@ -10,6 +10,7 @@ pub mod graph;
 pub mod impact;
 pub mod index;
 pub mod info;
+pub mod metrics;
 pub mod scan;
 pub mod search;
 pub mod snapshot;

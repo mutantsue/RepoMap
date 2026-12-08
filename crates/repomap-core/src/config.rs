@@ -37,6 +37,8 @@ pub struct Config {
     pub context: ContextConfig,
     /// File watching.
     pub watch: WatchConfig,
+    /// Code health thresholds.
+    pub metrics: MetricsConfig,
     /// Privacy guarantees.
     pub privacy: PrivacyConfig,
 }
@@ -212,6 +214,35 @@ impl Default for WatchConfig {
     }
 }
 
+/// `[metrics]` section: when a function is flagged, and how much Git
+/// history feeds change frequency.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MetricsConfig {
+    /// A function longer than this many lines is flagged as large.
+    pub large_function_lines: u32,
+    /// A function with at least this cyclomatic complexity is flagged as
+    /// complex.
+    pub complex_function: u32,
+    /// A function nesting control structures at least this deep is flagged
+    /// as deeply nested.
+    pub deep_nesting: u32,
+    /// Commits read (newest first) to count how often files change; 0
+    /// turns change frequency and hotspots off.
+    pub history_commits: usize,
+}
+
+impl Default for MetricsConfig {
+    fn default() -> Self {
+        Self {
+            large_function_lines: 60,
+            complex_function: 10,
+            deep_nesting: 4,
+            history_commits: 500,
+        }
+    }
+}
+
 /// `[privacy]` section. Both values must stay `false`; they exist so that a
 /// configuration file can state the guarantee explicitly.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -267,6 +298,15 @@ impl Config {
         }
         if self.watch.max_wait_ms < self.watch.debounce_ms {
             problems.push("watch.max_wait_ms must not be less than watch.debounce_ms".to_owned());
+        }
+        if self.metrics.large_function_lines == 0
+            || self.metrics.complex_function == 0
+            || self.metrics.deep_nesting == 0
+        {
+            problems.push(
+                "metrics thresholds (large_function_lines, complex_function, deep_nesting) must be at least 1"
+                    .to_owned(),
+            );
         }
         if self.privacy.telemetry {
             problems

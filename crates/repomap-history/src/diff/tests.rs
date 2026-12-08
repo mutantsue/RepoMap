@@ -28,6 +28,7 @@ fn file(id: i64, path: &str, content: &str) -> StoredEntity {
         content_hash: h(content),
         decl_fingerprint: None,
         body_fingerprint: None,
+        metrics: None,
     }
 }
 
@@ -47,6 +48,7 @@ fn sym(id: i64, path: &str, name: &str, decl: &str, body: &str, lines: (u32, u32
         content_hash: None,
         decl_fingerprint: h(decl),
         body_fingerprint: h(body),
+        metrics: None,
     }
 }
 

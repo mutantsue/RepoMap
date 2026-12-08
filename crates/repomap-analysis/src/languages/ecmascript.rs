@@ -38,7 +38,7 @@ impl Extractor for EcmaExtractor {
     }
 
     fn version(&self) -> u32 {
-        1
+        2
     }
 
     fn grammar(&self, path: &Path) -> tree_sitter::Language {

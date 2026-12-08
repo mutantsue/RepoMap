@@ -166,6 +166,22 @@ Graph algorithms run on bounded subgraphs, never on the full graph:
 Every query result carries the snapshot it was computed against, the analysis
 level of the involved languages, and the unresolved references it touched.
 
+### Metrics
+
+Per-declaration metrics are computed by the extractors while the syntax tree
+is still in memory (`analysis::metrics`): cyclomatic complexity and the
+deepest nesting of control structures, from a per-grammar table of decision
+and nesting node kinds. Nested declarations are skipped, closures are not.
+They are stored as JSON in `entity_versions.metrics` (`lines`, `complexity`,
+`nesting`; `complexity` is `null` for a function without a body), so any
+snapshot can be measured later without parsing, and a changed metric is a
+changed version. `Engine::metrics` adds what depends on the whole snapshot or
+on history: fan-in and fan-out from resolved `CALLS` (functions) and from all
+non-containment relationships between files, change frequency from
+first-parent tree diffs of the newest `metrics.history_commits` commits
+(merges skipped), and hotspots (`changes × complexity`). A comparison
+measures two snapshots and matches functions by entity id.
+
 ## Desktop application
 
 The desktop app (`repomap-desktop`) is a thin presentation layer over the
@@ -201,6 +217,11 @@ same `Engine` as the CLI:
   modules and packages that contain them, each with a colour and a `+ - ~`
   badge so the meaning never depends on colour alone. Flow comparisons use
   the same marks plus `?` for candidate calls and `^` for revisits.
+- **Code health.** Code Health and Git share one metrics query per scope:
+  sortable function and file tables with flags, and change frequency,
+  hotspots, and a comparison with any revision (a visible task, since it may
+  analyze a commit). A comparison remembers the snapshot it measured and is
+  marked out of date when the project changes.
 - **AI context.** The view previews a bundle (sections, reasons, token
   estimates, omissions) without reading source, and builds and renders it
   only on request; redactions are reported before copying.

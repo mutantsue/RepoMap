@@ -10,6 +10,8 @@ use std::path::PathBuf;
 use repomap_core::{AnalysisLevel, ContentHash, Language, Span, SymbolKind};
 use serde::{Deserialize, Serialize};
 
+use crate::metrics::Complexity;
+
 /// Index of a declaration within its file's [`ParsedFile::declarations`].
 pub type DeclIndex = u32;
 
@@ -32,6 +34,9 @@ pub struct Declaration {
     pub decl_fingerprint: ContentHash,
     /// Hash of the normalized body tokens (comments and whitespace ignored).
     pub body_fingerprint: ContentHash,
+    /// Complexity of functions and methods that have a body.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub complexity: Option<Complexity>,
 }
 
 /// What a reference does.

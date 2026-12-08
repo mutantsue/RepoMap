@@ -29,7 +29,7 @@ implemented are listed in the [roadmap](roadmap.md).
 | `repomap search <path> --query <q> [--kind ...] [--code]` | Search files, paths, symbols, and code. | v0.4 (available) |
 | `repomap context <path> --symbol <s> [--include-history] [--include-flow] [--budget N]` | Build an AI context bundle. | v0.4 (available) |
 | `repomap watch <path> [--no-initial-update]` | Watch for changes and update incrementally. | v0.6 (available) |
-| `repomap metrics <path>` | Code health metrics and hotspots. | v0.6 |
+| `repomap metrics <path> [--rev <rev>] [--compare <rev>] [--scope <dir>]` | Code health metrics, change frequency, and hotspots. | v0.6 (available) |
 | `repomap export <path> --format markdown\|json\|mermaid\|csv\|dot\|graphml` | Export graphs and reports. | v0.6 |
 
 ### `index`
@@ -301,6 +301,44 @@ stderr). With `--format json`, every event is a complete envelope on its own
 line (JSON Lines) with `data.event` set to `started`, `changed`, `updated`
 (with the update's `report`), `config_reloaded`, `config_rejected`, or
 `failed`.
+
+### `metrics`
+
+`repomap metrics <path> [--rev <rev>] [--compare <rev>] [--scope <dir>]
+[--limit N] [--history N] [--include-candidates]` measures the current
+snapshot (or `--rev`) and lists, `--limit` rows each (default 20): the most
+complex functions, the largest functions, the files with the highest total
+complexity, and hotspots.
+
+- **Per function or method:** lines, cyclomatic complexity (`1 +` branch
+  points: `if`/`else if`, loops, each extra `match`/`switch` arm, `catch`,
+  conditional expressions, `&&`/`||`/`??`), deepest nesting of control
+  structures (an `else if` chain is one level), fan-in (distinct callers) and
+  fan-out (distinct callees in the project). Nested functions and classes are
+  measured on their own; closures and lambdas count toward the function that
+  contains them.
+- **Flags:** `large` (more than `metrics.large_function_lines` lines,
+  default 60), `complex` (complexity of at least `metrics.complex_function`,
+  default 10), `deep` (nesting of at least `metrics.deep_nesting`, default
+  4).
+- **Per file:** lines, measured functions, total and highest complexity,
+  fan-in and fan-out in files (resolved relationships only, unless
+  `--include-candidates`).
+- **Change frequency and hotspots:** with Git, the newest
+  `metrics.history_commits` commits (default 500; `--history N` overrides,
+  0 turns it off) reachable from the measured revision are read; each
+  non-merge commit counts once for every project file it changed against its
+  first parent. A hotspot scores `changes × total complexity`, so only files
+  with measured functions have one. Renames are not followed: history before
+  a move counts toward the old path.
+- **Comparison:** `--compare <rev>` (a branch, tag, commit, or `snap:<id>`;
+  analyzed from Git objects first when needed) reports the base's totals and
+  the functions whose complexity changed, largest change first.
+
+Metrics are stored with every symbol version, so any snapshot can be measured
+without parsing again. Snapshots made by versions before 0.6 have no
+complexity; their functions are counted as `unmeasured` and left out of
+comparisons (run `update` to measure the current one).
 
 ### `cycles`
 

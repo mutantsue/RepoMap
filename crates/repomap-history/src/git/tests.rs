@@ -190,3 +190,25 @@ fn renames_include_edited_files() {
     assert_eq!(hints[1].to, to_path("lib/big.py"));
     assert!(hints[1].similarity > 0.5 && hints[1].similarity < 1.0);
 }
+
+#[test]
+fn changed_files_compare_with_the_first_parent() {
+    let dir = repo();
+    let root = dir.path();
+    let repo = GitRepo::discover(&root.join("app")).unwrap().unwrap();
+    let first = repo.head().unwrap().unwrap();
+    assert_eq!(
+        repo.changed_files(&first.oid).unwrap(),
+        [to_path("src/a.py"), to_path("src/b.py")]
+    );
+    write(root, "app/src/b.py", "def b():\n    return 3\n");
+    write(root, "app/src/c.py", "def c():\n    return 4\n");
+    write(root, "README.md", "edited outside the project\n");
+    git(root, &["add", "-A"], 2);
+    git(root, &["commit", "-q", "-m", "second"], 3);
+    let second = repo.head().unwrap().unwrap();
+    assert_eq!(
+        repo.changed_files(&second.oid).unwrap(),
+        [to_path("src/b.py"), to_path("src/c.py")]
+    );
+}

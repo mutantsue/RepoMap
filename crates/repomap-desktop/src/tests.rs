@@ -597,3 +597,64 @@ fn watching_updates_the_project_after_edits() {
     assert!(!harness.app.settings().watch);
     harness.settle();
 }
+
+#[test]
+fn code_health_and_git_views() {
+    let mut harness = Harness::new();
+    let project = tempfile::tempdir().unwrap();
+    let root = repomap_core::paths::canonical_root(project.path()).unwrap();
+    sample_project(&root);
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "-A"]);
+    git(&root, &["commit", "-q", "-m", "first"]);
+    fs::write(
+        root.join("pkg/core.py"),
+        "def load(path):\n    if path and path.strip():\n        for part in path:\n            if part:\n                return parse(part)\n    return parse(path)\n\n\ndef parse(path):\n    return path.strip()\n",
+    )
+    .unwrap();
+    git(&root, &["commit", "-q", "-am", "second"]);
+    harness.app.open_project(root.clone());
+    harness.settle();
+    harness.app.index_project();
+    harness.settle();
+
+    harness.press(View::Health.shortcut());
+    assert_eq!(harness.app.view(), View::Health);
+    harness.settle();
+    let report = harness.app.health.report.clone().expect("metrics loaded");
+    assert_eq!(report.summary.functions, 3);
+    let rows = crate::views::health::visible_functions(&harness.app.health, &report);
+    assert_eq!(rows[0].qualified_name, "load");
+    assert_eq!(rows[0].complexity, 5);
+
+    // Narrow the scope and filter.
+    harness.app.health.scope = "pkg".to_owned();
+    harness.settle();
+    let report = harness.app.health.report.clone().expect("scoped metrics");
+    assert_eq!(report.scope.as_deref(), Some("pkg"));
+    assert_eq!(report.summary.functions, 2);
+    harness.app.health.filter = "parse".to_owned();
+    let rows = crate::views::health::visible_functions(&harness.app.health, &report);
+    assert_eq!(rows.len(), 1);
+
+    // The Git view shares the report: core.py changed in both commits.
+    harness.press(View::Git.shortcut());
+    assert_eq!(harness.app.view(), View::Git);
+    harness.settle();
+    let report = harness.app.health.report.clone().unwrap();
+    assert_eq!(report.history.as_ref().unwrap().commits, 2);
+    assert_eq!(report.hotspots[0].path, "pkg/core.py");
+    assert_eq!(report.hotspots[0].changes, 2);
+
+    // Compare with the first commit, which is analyzed on demand.
+    harness.app.git.compare = "HEAD~1".to_owned();
+    harness.app.run_metrics_compare();
+    harness.settle();
+    let compared = harness.app.git.comparison.clone().expect("comparison");
+    let comparison = compared.comparison.as_ref().unwrap();
+    assert!(comparison.base.analyzed_now);
+    assert_eq!(comparison.functions[0].qualified_name, "load");
+    assert_eq!(comparison.functions[0].complexity_change(), 4);
+    harness.settle();
+    assert_eq!(harness.app.project().unwrap().snapshots.len(), 2);
+}

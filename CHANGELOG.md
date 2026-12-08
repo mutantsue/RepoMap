@@ -129,3 +129,9 @@ explicitly.
   when events are lost, live reload of `repomap.toml` that keeps the previous
   configuration when the new one is invalid, and retry when the project is
   locked. `--format json` streams one envelope per line.
+- Code health metrics: per-function lines, cyclomatic complexity, and nesting
+  computed at parse time and stored with every symbol version; fan-in/out for
+  functions and files; large, complex, and deeply nested flags with
+  `[metrics]` thresholds; change frequency and hotspots from Git history;
+  comparison with any branch, commit, or snapshot (`repomap metrics`, Code
+  Health and Git views).

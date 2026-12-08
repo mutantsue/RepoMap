@@ -14,11 +14,13 @@
 
 pub mod algo;
 pub mod languages;
+pub mod metrics;
 pub mod model;
 pub mod parse;
 pub mod resolve;
 
 pub use languages::{available_level, extractor};
+pub use metrics::Complexity;
 pub use model::{Declaration, Import, ImportKind, ParsedFile, Reference, ReferenceKind};
 pub use parse::parse_file;
 pub use resolve::{Layout, NodeKey, ResolvedEdge, ResolvedGraph, Target, resolve};

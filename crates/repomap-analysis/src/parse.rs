@@ -31,6 +31,8 @@ pub trait Extractor: Send + Sync {
 pub struct Ctx<'a> {
     /// Decoded source text.
     pub source: &'a str,
+    /// Language being extracted.
+    pub language: Language,
 }
 
 impl<'a> Ctx<'a> {
@@ -139,6 +141,7 @@ pub fn parse_file(path: &Path, language: Language, source: &SourceText) -> Optio
     let root = tree.root_node();
     let ctx = Ctx {
         source: &source.text,
+        language,
     };
     let extraction = extractor.extract(&ctx, root);
     let errors = collect_errors(root);

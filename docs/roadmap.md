@@ -84,7 +84,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ planned
 | # | Commit | Scope | Delivers | Status |
 |---|---|---|---|---|
 | 25 | `feat(engine): add file watcher with debounced incremental updates` | `notify`, per-OS normalization, debounce + coalescing, overflow → rescan, config change → safe invalidation; `watch`; GUI live updates | FR-17, AT-12 | ✅ |
-| 26 | `feat(analysis): add code health metrics and Git hotspots` | LOC, cyclomatic complexity, nesting, fan-in/out, large functions, change frequency, hotspots, branch comparison; `metrics`; Code Health and Git views | FR-15, FR-16 | ⬜ |
+| 26 | `feat(analysis): add code health metrics and Git hotspots` | LOC, cyclomatic complexity, nesting, fan-in/out, large functions, change frequency, hotspots, branch comparison; `metrics`; Code Health and Git views | FR-15, FR-16 | ✅ |
 | 27 | `feat(engine): add exporters and open-in-editor integration` | Markdown, JSON, Mermaid, CSV, DOT, GraphML (SVG/PNG from the GUI), external editor at line; `export` | FR-18, FR-19, **v0.6 gate** | ⬜ |
 
 ### v0.9 → v1.0 — Hardening and release

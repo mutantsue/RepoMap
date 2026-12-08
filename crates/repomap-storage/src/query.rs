@@ -43,6 +43,8 @@ pub struct StoredEntity {
     pub decl_fingerprint: Option<ContentHash>,
     /// Body fingerprint (symbols).
     pub body_fingerprint: Option<ContentHash>,
+    /// Metrics as stored (JSON), if any.
+    pub metrics: Option<String>,
 }
 
 /// An edge version as stored.
@@ -92,7 +94,7 @@ pub fn load_graph(conn: &Connection, snapshot: SnapshotId) -> Result<SnapshotGra
             "SELECT v.entity_id, v.key, e.kind, e.language, v.name, v.qualified_name,
                     v.symbol_kind, p.raw, v.parent_entity_id, v.start_byte, v.end_byte,
                     v.start_line, v.end_line, v.content_hash, v.decl_fingerprint,
-                    v.body_fingerprint
+                    v.body_fingerprint, v.metrics
              FROM entity_versions v
              JOIN entities e ON e.id = v.entity_id
              LEFT JOIN paths p ON p.id = v.path_id
@@ -121,6 +123,7 @@ pub fn load_graph(conn: &Connection, snapshot: SnapshotId) -> Result<SnapshotGra
                         r.get::<_, Option<Vec<u8>>>(14)?,
                         r.get::<_, Option<Vec<u8>>>(15)?,
                     ],
+                    r.get::<_, Option<String>>(16)?,
                 ))
             })?;
             let (
@@ -135,6 +138,7 @@ pub fn load_graph(conn: &Connection, snapshot: SnapshotId) -> Result<SnapshotGra
                 parent,
                 span,
                 hashes,
+                metrics,
             ) = row;
             let [content_hash, decl_fingerprint, body_fingerprint] = hashes.map(|h| {
                 h.and_then(|b| <[u8; 32]>::try_from(b).ok())
@@ -172,6 +176,7 @@ pub fn load_graph(conn: &Connection, snapshot: SnapshotId) -> Result<SnapshotGra
                 content_hash,
                 decl_fingerprint,
                 body_fingerprint,
+                metrics,
             });
         }
     }

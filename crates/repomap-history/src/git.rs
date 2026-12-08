@@ -294,6 +294,30 @@ impl GitRepo {
         Ok(blob.take_data())
     }
 
+    /// Project files a commit changed relative to its first parent (all of
+    /// its files for a root commit), in path order. Renames are not
+    /// tracked: a moved file shows as a deletion and an addition.
+    pub fn changed_files(&self, oid: &str) -> Result<Vec<PathBuf>> {
+        let commit = self.commit(oid)?;
+        let new = self.tree(&commit.oid)?;
+        let old = match commit.parents.first() {
+            Some(parent) => Some(self.tree(parent)?),
+            None => None,
+        };
+        let changes = self
+            .repo
+            .diff_tree_to_tree(old.as_ref(), &new, gix::diff::Options::default())
+            .map_err(|e| err("diff trees", e))?;
+        let mut out: Vec<PathBuf> = changes
+            .iter()
+            .filter(|c| c.entry_mode().is_blob())
+            .filter_map(|c| self.project_path(c.location()))
+            .collect();
+        out.sort();
+        out.dedup();
+        Ok(out)
+    }
+
     /// Files Git sees as renamed between two commits (its default
     /// similarity threshold applies), inside the project.
     pub fn renames(&self, from: &str, to: &str) -> Result<Vec<RenameHint>> {

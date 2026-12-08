@@ -24,7 +24,7 @@ impl Extractor for RustExtractor {
     }
 
     fn version(&self) -> u32 {
-        1
+        2
     }
 
     fn grammar(&self, _path: &Path) -> tree_sitter::Language {
