@@ -1,0 +1,225 @@
+# Architecture
+
+This document describes how RepoMap is structured and why. Decisions with
+long-term consequences are recorded as ADRs in [`adr/`](adr/).
+
+## Goals that shape the design
+
+1. **Temporal from day one.** The index never just overwrites the current
+   state. Every successful analysis publishes an immutable logical snapshot,
+   and only changed entities and relationships are written as new versions
+   ([ADR-0003](adr/0003-temporal-index-from-day-one.md)).
+2. **One engine, two front ends.** The CLI and the desktop app call the same
+   application services. The analysis engine is fully testable without a GUI.
+3. **Bounded everything.** Large repositories (target: 100k files, 10M LOC,
+   1M symbols) must not require the whole graph in memory. Every traversal has
+   depth, node, path, and time budgets, and truncated results say so.
+4. **Honest static analysis.** Each relationship records how it was resolved,
+   with evidence and a confidence grade. Unresolved references are kept, not
+   dropped.
+5. **Local, read-only, offline.** No network, no code execution, no writes to
+   the project directory.
+
+## Layers
+
+```text
+ Desktop GUI (egui/eframe)      CLI (clap)       future: MCP over stdio
+            \                      |                    /
+             +---------- repomap-engine ---------------+
+             |  Project · Task · Query · Context · Export
+             |
+   +---------+-------------------+----------------------------+
+   |                             |                            |
+ repomap-analysis           repomap-history             repomap-storage
+ Parser -> Resolver         Snapshots · Git (gix)       SQLite temporal index
+ Graph · Flow · Impact      Change detection            Migrations · Search
+ Cycles · Metrics           Lineage · Diff              Checkpoints · Locks
+   |                             |                            |
+   +-------------+---------------+----------------------------+
+                 |
+            repomap-core
+   Domain model · IDs · Config · Scanner · Platform paths · Errors
+```
+
+## Crates
+
+| Crate | Kind | Responsibility | May depend on |
+|---|---|---|---|
+| `repomap-core` | lib | Domain types (IDs, entities, edges, snapshots, spans, diagnostics), configuration loading and validation, file scanner, content hashing, platform data directories, cancellation and budgets, shared traits (`GraphRead`). | std + small utility crates |
+| `repomap-analysis` | lib | Tree-sitter parsing, per-language extractors, resolvers, in-memory subgraph algorithms (traversal, SCC, shortest/top-K paths), flow and impact computation, metrics. Pure: no database, no Git. | `core` |
+| `repomap-storage` | lib | SQLite schema and migrations, WAL configuration, single-writer coordination, staging and snapshot publication, delta and checkpoint persistence, FTS search, implementations of `GraphRead`. | `core` |
+| `repomap-history` | lib | Snapshot identity (Git commit, worktree, local), Git access via `gix`, change detection, invalidation, lineage mapping, snapshot reconstruction, retention, diff. | `core`, `analysis`, `storage` |
+| `repomap-engine` | lib | Application services used by every front end: open/close projects, run and cancel tasks with progress, query API, AI context builder, exporters, file watching. | all library crates |
+| `repomap-cli` | bin `repomap` | Argument parsing, output formatting (text/JSON), exit codes. No business logic. | `engine`, `core` |
+| `repomap-desktop` | bin `repomap-desktop` | Native GUI. Renders engine query results; runs engine tasks in the background. No business logic. | `engine`, `core` |
+
+Dependency rules are enforced by Cargo (crates cannot depend on what they do
+not declare) and by review:
+
+- `analysis` and `storage` never depend on each other. Analysis algorithms read
+  graphs through the `GraphRead` trait defined in `core`; storage implements it
+  by loading bounded subgraphs.
+- Front ends never touch `storage` or `history` directly.
+- Only `history` talks to Git. Only `storage` talks to SQLite.
+
+The PRD lists six initial crates. `repomap-engine` is the seventh: it exists so
+that the CLI and the GUI share one application API instead of duplicating
+orchestration ([ADR-0002](adr/0002-cargo-workspace-layout.md)).
+
+## Indexing pipeline
+
+```text
+          +---------+     bounded      +-----------+    per-file     +----------+
+ root --> | Scanner | --> channel -->  | Parsers   | --> extraction  | Resolver |
+          | (ignore)|   (FileEntry)    | (rayon)   |     results     | (per lang)|
+          +---------+                  +-----------+                 +----------+
+               |                                                          |
+               | file fingerprints                         entities, edges, unresolved refs,
+               v                                           resolution dependencies
+        change detection  ----------------------------------------->  +-----------+
+        (history)                                                     |  Writer   |
+                                                                      | (1 thread)|
+                                                                      +-----------+
+                                                                            |
+                                                         staging tables -> validate -> publish
+                                                                            |
+                                                                  new snapshot (atomic)
+```
+
+1. **Scan.** `ignore::WalkParallel` honours `.gitignore`, `.repomapignore`, and
+   configured excludes. Binary files, files above `max_file_size_mb`, and
+   secret patterns are skipped with a diagnostic. Symlinks are not followed
+   unless configured; followed links must stay inside the root and must not
+   form cycles. Every `FileEntry` carries the raw `PathBuf`, size, mtime, and
+   (lazily) a BLAKE3 content hash.
+2. **Parse.** A bounded pool parses files in parallel. Each extractor returns
+   declarations, references, imports/exports, and syntax errors. Partial parse
+   errors produce diagnostics, not failures. Parse results are streamed; the
+   whole project is never held as syntax trees.
+3. **Resolve.** Per-language resolvers map references to declarations using
+   module rules (Rust `mod`/`use`, Python packages, Node/TS module resolution
+   including `tsconfig` paths). Each edge gets a resolution state
+   (`Resolved`, `Candidates(n)`, `Unresolved`, `External`), a confidence grade,
+   and evidence (call site span, rule used). The inputs a resolution depended
+   on are recorded as resolution dependencies for invalidation.
+4. **Write.** A single writer thread batches rows into staging tables inside
+   one transaction per batch.
+5. **Validate and publish.** Staging is checked (referential integrity,
+   counts), then a short transaction marks the snapshot `complete` and makes it
+   visible. Cancellation or failure discards staging; the previous complete
+   snapshot stays current.
+
+## Incremental analysis
+
+Implemented in `history`, following PRD §6.2:
+
+1. Narrow candidates with metadata (size, mtime); confirm with content hash.
+   Metadata on unreliable file systems is always re-verified.
+2. Classify added / deleted / modified / moved files. Configuration,
+   lockfiles, workspace manifests, and import alias files (`tsconfig.json`,
+   `pyproject.toml`, `Cargo.toml`, ...) are invalidation inputs.
+3. Re-parse changed files and compare declaration, reference, and public
+   interface fingerprints.
+4. Compute the re-resolution set from reverse dependencies in the old and new
+   graphs, unresolved references whose name now matches, and resolution
+   dependency records. Strongly connected components are processed together.
+5. Iterate until stable. If the safe scope cannot be determined, escalate to
+   the package, then to a full re-analysis.
+6. Stage entity versions and edge deltas, validate, publish atomically.
+7. Bump the search generation in the same transaction.
+
+The invariant "incremental result == full analysis of the same input" is
+checked by property tests that apply random change sequences to fixtures.
+
+## Temporal model
+
+See [data-model.md](data-model.md). In short:
+
+- `entity_id` is a stable logical identity; `version_id` identifies an entity's
+  state in a snapshot. Paths and line numbers are never identities.
+- Snapshots form a DAG with multiple parents for merges.
+- Snapshots record deltas against a parent; periodic checkpoints store full
+  membership so past graphs can be reconstructed by checkpoint + delta replay.
+- Lineage links map old versions to new ones with a relation
+  (`SAME`, `MODIFIED`, `RENAMED`, `MOVED`, `SPLIT`, `MERGED`, `ADDED`,
+  `DELETED`, `AMBIGUOUS`), evidence, algorithm version, and confidence.
+  Ambiguous mappings keep their candidate lists.
+
+## Queries and graph algorithms
+
+Graph algorithms run on bounded subgraphs, never on the full graph:
+
+- `GraphRead` exposes neighbours by direction and edge kind, paged.
+- Traversals (`flow`, `impact`) are BFS/DFS with a `Budget`
+  (`max_depth`, `max_nodes`, `max_paths`, `deadline`) and return a `Truncation`
+  marker when a limit is hit.
+- Cycles use Tarjan SCC (petgraph) on the file/module/package projection,
+  which is small relative to the symbol graph; the projection is size-checked
+  before loading.
+- Path search returns the shortest path or top-K candidate paths, each with
+  per-edge evidence and the weakest confidence along the path.
+
+Every query result carries the snapshot it was computed against, the analysis
+level of the involved languages, and the unresolved references it touched.
+
+## Concurrency and consistency
+
+- One **writer** per project, enforced by an OS file lock in the project's data
+  directory. A second writer (GUI and CLI at the same time) gets a clear
+  "project busy" error.
+- Readers use SQLite WAL snapshots, so they always see a complete snapshot even
+  while a new one is being written.
+- Long-running tasks take a `CancellationToken` and check it between units of
+  work; the target is to react within one second.
+- Memory budgets control queue lengths, cache sizes, and parallelism. They are
+  targets, not OS-enforced limits.
+
+## Security boundaries
+
+| Concern | Mechanism |
+|---|---|
+| Read-only source | Files opened with read-only options; no API in `core` writes under the project root. |
+| No code execution | No process spawning in library crates. `doctor` only inspects the environment. |
+| No network | `gix` built without transport features; networking crates banned in `deny.toml`. |
+| Link escape | Canonicalized targets checked against the canonical root. |
+| Secrets | Default exclude patterns; AI context runs a secret scanner before preview. |
+| Logs | `tracing` fields restricted to paths, counts, and error kinds. |
+
+## Error handling and diagnostics
+
+- Library crates use `thiserror` enums; binaries use `anyhow` at the edge.
+- Recoverable problems (unreadable file, parse error, unresolved import) are
+  `Diagnostic`s attached to the analysis run and stored in `diagnostics`.
+- Panics are bugs. Fuzz-style tests feed malformed inputs to extractors.
+
+## Platform notes
+
+- Paths are `PathBuf` end to end. Database storage keeps both the raw OS path
+  bytes and a normalized display form; identity never depends on a lossy
+  conversion.
+- Case sensitivity, long paths (Windows `\\?\`), junctions, Unicode
+  normalization, CRLF/LF, and BOMs are covered by fixtures.
+- File watcher differences across OSes are normalized in `engine`; a missed
+  or overflowed event stream triggers a rescan.
+
+## Technology choices
+
+| Area | Choice | Notes |
+|---|---|---|
+| Language | Rust (stable, pinned toolchain) | Cargo workspace |
+| GUI | `egui` / `eframe` | Native, no WebView |
+| CLI | `clap` (derive) | |
+| Parsing | `tree-sitter` + grammar crates | Grammars compiled from source |
+| Parallelism | `rayon`, bounded `crossbeam-channel` | |
+| Storage | SQLite via `rusqlite` (bundled) | WAL, batched transactions |
+| Search | SQLite FTS5 first; `tantivy` only if benchmarks require it | |
+| Graph | `petgraph` on bounded subgraphs | |
+| Files | `ignore`, `notify` | |
+| Git | `gix` without network features | Feature parity verified per need |
+| Hashing | `blake3` | Content and fingerprint hashes |
+| Errors / logs | `thiserror`, `anyhow`, `tracing` | |
+| Serialization | `serde`, `serde_json`, `toml` | |
+| Desktop helpers | `rfd`, `directories` | |
+
+Exact versions are pinned in the workspace `Cargo.toml` and `Cargo.lock`
+when each dependency is introduced.

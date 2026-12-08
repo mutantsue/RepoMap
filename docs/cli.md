@@ -1,0 +1,101 @@
+# CLI Contract
+
+The `repomap` binary is the scripting and CI interface to RepoMap. This
+document is the design contract; each command is confirmed by contract tests
+(`crates/repomap-cli/tests/`) when it is implemented. Commands not yet
+implemented are listed in the [roadmap](roadmap.md).
+
+## Commands
+
+| Command | Purpose | Milestone |
+|---|---|---|
+| `repomap scan <path>` | Scan files and report what would be analyzed (no index written). | v0.1 |
+| `repomap info <path>` | Show project, index, and snapshot status. | v0.1 |
+| `repomap doctor` | Check environment, data directories, and build capabilities. | v0.1 |
+| `repomap cache clear <path>` | Delete index data for a project. Never touches sources. | v0.1 |
+| `repomap index <path>` | Full analysis; publishes a snapshot. | v0.2 |
+| `repomap graph <path> [--depth N] [--level file\|module\|package]` | Print a bounded dependency graph. | v0.2 |
+| `repomap snapshot list <path>` | List snapshots (DAG, kind, status, pinned). | v0.2 |
+| `repomap snapshot pin\|unpin <path> <id>` | Protect a snapshot from retention. | v0.3 |
+| `repomap update <path>` | Incremental analysis of changes since the last snapshot. | v0.3 |
+| `repomap diff <path> --from <rev> --to <rev>` | File, symbol, and edge diff between snapshots. | v0.3 |
+| `repomap history <path> --symbol <name\|id>` | Lineage, past names/locations, and commits for a symbol. | v0.3 |
+| `repomap impact <path> --file <path> \| --symbol <name>` | Direct and indirect impact with evidence paths and related tests. | v0.4 |
+| `repomap cycles <path> [--level ...]` | Dependency cycles (SCC groups). | v0.4 |
+| `repomap flow <path> --symbol <s> --direction callees\|callers [--depth N]` | Static flow from or to a symbol. | v0.4 |
+| `repomap flow <path> --from-symbol <a> --to-symbol <b> [--top-k K]` | Bounded path search between symbols. | v0.4 |
+| `repomap flow-diff <path> --from <rev> --to <rev> --symbol <s>` | Compare flows between snapshots. | v0.4 |
+| `repomap search <path> --query <q> [--kind ...]` | Search files, paths, and symbols. | v0.4 |
+| `repomap context <path> --symbol <s> [--include-history] [--include-flow] [--budget N]` | Build an AI context bundle. | v0.4 |
+| `repomap watch <path>` | Watch for changes and update incrementally. | v0.6 |
+| `repomap metrics <path>` | Code health metrics and hotspots. | v0.6 |
+| `repomap export <path> --format markdown\|json\|mermaid\|csv\|dot\|graphml` | Export graphs and reports. | v0.6 |
+
+### Revisions
+
+`<rev>` accepts:
+
+- `WORKTREE` — the current working state (staged + unstaged + untracked),
+- `HEAD`, `HEAD~N`, branch names, tags, and commit OIDs (resolved via Git),
+- `snap:<id>` — an explicit snapshot id.
+
+The default comparison base is `HEAD`. If a revision has never been analyzed,
+RepoMap analyzes it from Git objects on demand and says so.
+
+### Symbol arguments
+
+Symbols may be given by name, qualified name, or `id:<entity_id>`. When a name
+matches several symbols (including in past snapshots), the command fails with
+exit code 2 and lists candidates with ids and paths.
+
+## Global options
+
+| Option | Meaning |
+|---|---|
+| `--format text\|json` | Output format (default `text`; `export` and `context` add their own formats). |
+| `--output <file>` | Write data to a file instead of stdout. |
+| `--depth <N>` | Traversal depth limit. |
+| `--threads <N>` | Worker threads (0 = automatic). |
+| `--memory-limit <MB>` | Memory budget target for queues and caches. |
+| `--timeout <secs>` | Time budget; results are marked truncated when exceeded. |
+| `--config <file>` | Additional configuration file. |
+| `--no-cache` | Ignore the existing index for this run. |
+| `-q, --quiet` / `-v, --verbose` | Diagnostic verbosity on stderr. |
+
+## Output
+
+- **stdout** carries data only. **stderr** carries progress and diagnostics.
+- Progress indicators are shown only when stderr is a terminal.
+- Commands never prompt. Destructive operations (`cache clear`, unpinning)
+  require `--yes` when stdin is not a terminal.
+
+### JSON envelope
+
+```json
+{
+  "schema_version": 1,
+  "command": "impact",
+  "repomap_version": "0.4.0",
+  "snapshot": { "id": 42, "kind": "worktree", "git_commit": "a1b2c3..." },
+  "data": { },
+  "truncated": false,
+  "diagnostics": [
+    { "severity": "warning", "code": "unresolved-import", "path": "src/a.ts", "message": "..." }
+  ]
+}
+```
+
+`schema_version` is incremented on breaking changes to any command's `data`
+shape. Additive fields do not bump it.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | Runtime error (I/O, database, Git) |
+| 2 | Usage error (invalid arguments, ambiguous symbol, unknown revision) |
+| 3 | Completed with truncated or partial results |
+| 4 | Project is locked by another writer |
+| 5 | Project has not been indexed yet |
+| 130 | Cancelled (Ctrl+C) |

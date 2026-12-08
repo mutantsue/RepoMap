@@ -1,0 +1,212 @@
+# Temporal Data Model
+
+This document specifies how RepoMap stores code structure over time. It
+implements PRD §6 and is the reference for `repomap-storage` migrations.
+Changes to this model require an ADR.
+
+## Concepts
+
+| Concept | Definition |
+|---|---|
+| Project | A local root directory. Identified by a random 128-bit `project_id` created on first index and stored with the canonical root path. |
+| Snapshot | An immutable, logically complete view of the project's analysis at one input state. Identified by `snapshot_id`. |
+| Entity | A logical thing with a stable identity across snapshots: file, module, package, or symbol. Identified by `entity_id`. |
+| Entity version | The state of an entity in one or more snapshots (name, path, range, fingerprints). Identified by `version_id`. |
+| Edge | A logical relationship (`CALLS`, `IMPORTS`, ...) between a source entity and a target entity or an unresolved target key. |
+| Edge version | The state of an edge (evidence, confidence, resolution) in one or more snapshots. |
+| Delta | The set of entity and edge versions added or removed by a snapshot relative to one parent. |
+| Checkpoint | A materialized membership set for a snapshot, used to reconstruct nearby snapshots quickly. |
+| Lineage link | A mapping from a version in an earlier snapshot to a version in a later one, with relation, evidence, and confidence. |
+
+**Identity rules**
+
+- File paths and line numbers are never identities. A rename keeps the
+  `entity_id` only when lineage mapping is confident; otherwise the old entity
+  is `DELETED`, a new one is `ADDED`, and an `AMBIGUOUS` link keeps the
+  candidates.
+- A copied file is never recorded as a move (AT-04).
+
+## Snapshot kinds
+
+| Kind | Input identity | Notes |
+|---|---|---|
+| `git_commit` | commit OID | Analyzed from Git objects (current checkout or on demand). |
+| `worktree` | HEAD OID + hash of staged, unstaged, and untracked state | Local working state of a Git project. Records which files were staged / unstaged / untracked. |
+| `local` | hash of the scanned file set | Projects without Git. |
+
+A snapshot also records the configuration hash, parser versions, resolver
+versions, and its completion status (`staging`, `complete`, `failed`,
+`cancelled`). Only `complete` snapshots are visible to queries.
+
+Commits that were never analyzed are analyzed on request from Git objects and
+are never displayed as if they had been analyzed before.
+
+Branches are handled as a DAG: a merge snapshot has one row per parent in
+`snapshot_parents`, with a delta per parent. Branch state is never inferred
+from timestamps alone.
+
+## Tables (schema v1)
+
+Types are SQLite affinities. `id` columns are `INTEGER PRIMARY KEY` unless
+stated. Blob hashes are 32-byte BLAKE3.
+
+### Project and runs
+
+```sql
+meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)
+  -- schema_version, created_with, project_id
+
+analysis_runs(id, snapshot_id, kind TEXT,            -- full | incremental | historical
+              started_at INTEGER, finished_at INTEGER,
+              status TEXT, files_scanned INTEGER, files_parsed INTEGER,
+              engine_version TEXT, config_hash BLOB)
+
+diagnostics(id, run_id, severity TEXT, code TEXT,
+            path_id INTEGER NULL, start_byte INTEGER NULL, end_byte INTEGER NULL,
+            message TEXT)                            -- never contains source text
+```
+
+### Snapshot DAG
+
+```sql
+snapshots(id, kind TEXT, git_commit_oid BLOB NULL, input_hash BLOB NOT NULL,
+          created_at INTEGER, status TEXT, pinned INTEGER DEFAULT 0,
+          generation INTEGER NOT NULL,               -- search/index generation
+          config_hash BLOB, parser_versions TEXT, resolver_versions TEXT,
+          has_source INTEGER NOT NULL)               -- source text available for diff?
+
+snapshot_parents(snapshot_id, parent_id, ordinal INTEGER,
+                 PRIMARY KEY (snapshot_id, parent_id))
+
+worktree_states(snapshot_id, path_id, state TEXT)    -- staged | unstaged | untracked
+```
+
+### Paths
+
+```sql
+paths(id, raw BLOB NOT NULL UNIQUE,                  -- OS path bytes, relative to root
+      display TEXT NOT NULL)                         -- lossy UTF-8 for display only
+```
+
+### Entities
+
+```sql
+entities(id, kind TEXT NOT NULL,                     -- file | module | package | symbol
+         language TEXT NULL, first_snapshot_id INTEGER)
+
+entity_versions(id, entity_id, name TEXT, qualified_name TEXT,
+                symbol_kind TEXT NULL,               -- function | method | class | struct | ...
+                path_id INTEGER NULL, parent_entity_id INTEGER NULL,
+                start_byte INTEGER, end_byte INTEGER,
+                start_line INTEGER, end_line INTEGER,
+                content_hash BLOB NULL,              -- files: raw content
+                decl_fingerprint BLOB NULL,          -- signature / declaration
+                body_fingerprint BLOB NULL,          -- normalized AST of body
+                interface_fingerprint BLOB NULL,     -- public surface (files/modules)
+                analysis_level INTEGER)              -- 1..5
+```
+
+### Edges
+
+```sql
+edges(id, kind TEXT NOT NULL,                        -- CALLS | REFERENCES | IMPORTS | EXPORTS |
+                                                     -- INHERITS | IMPLEMENTS | CONTAINS | DEPENDS_ON
+      src_entity_id INTEGER NOT NULL,
+      dst_entity_id INTEGER NULL,                    -- NULL when unresolved
+      dst_key TEXT NULL)                             -- unresolved target (name / module path)
+
+edge_versions(id, edge_id, resolution TEXT,          -- resolved | candidates | unresolved | external
+              confidence TEXT,                       -- exact | high | medium | low
+              site_path_id INTEGER, site_start_byte INTEGER, site_end_byte INTEGER,
+              evidence TEXT,                         -- rule id + compact JSON
+              candidate_count INTEGER DEFAULT 0)
+```
+
+### Deltas and checkpoints
+
+```sql
+snapshot_deltas(snapshot_id, parent_id, item_kind TEXT,   -- entity | edge
+                version_id INTEGER, op TEXT,              -- add | remove
+                PRIMARY KEY (snapshot_id, parent_id, item_kind, version_id))
+
+checkpoints(snapshot_id PRIMARY KEY, created_at INTEGER, item_count INTEGER)
+
+checkpoint_members(snapshot_id, item_kind TEXT, version_id INTEGER,
+                   PRIMARY KEY (snapshot_id, item_kind, version_id)) WITHOUT ROWID
+```
+
+### History, lineage, invalidation
+
+```sql
+lineage_links(id, from_version_id, to_version_id NULL,
+              from_snapshot_id, to_snapshot_id,
+              relation TEXT,       -- SAME | MODIFIED | RENAMED | MOVED | SPLIT | MERGED |
+                                   -- ADDED | DELETED | AMBIGUOUS
+              confidence TEXT, algorithm_version INTEGER,
+              evidence TEXT)       -- matched signals: path, name, git-rename, hashes, neighbours
+
+lineage_candidates(link_id, candidate_version_id, score REAL)
+
+change_events(id, snapshot_id, parent_id, entity_id, change TEXT,
+              git_commit_oid BLOB NULL, path_id INTEGER NULL,
+              impact_summary TEXT NULL)
+
+resolution_dependencies(consumer_version_id, input_kind TEXT,  -- name | module | file | config
+                        input_key TEXT, snapshot_id)
+```
+
+### Search
+
+```sql
+search_docs USING fts5(name, qualified_name, path, kind,
+                       content='', tokenize='unicode61 remove_diacritics 2')
+search_state(generation INTEGER, snapshot_id INTEGER)
+```
+
+The search index is tied to a snapshot `generation`. If they disagree after a
+crash, the index is rebuilt or results are labelled as stale (AT-10).
+
+## Reconstruction
+
+To materialize snapshot `S`:
+
+1. Find the nearest checkpoint `C` that is an ancestor of `S` in the DAG
+   (breadth-first over `snapshot_parents`, preferring first parents).
+2. Load `checkpoint_members(C)`.
+3. Replay deltas along the path `C -> ... -> S`, applying `add` and `remove`.
+   For merge snapshots, the delta stored against the chosen parent on the path
+   is used; per-parent deltas allow diffing against any parent (AT-06).
+
+Checkpoints are created every `history.checkpoint_interval` snapshots (default
+candidate: 20) and always for pinned snapshots, so reconstruction cost stays
+bounded. The current snapshot is always a checkpoint so that present-state
+queries do not replay deltas.
+
+## Retention and garbage collection
+
+- Defaults (candidates, confirmed by benchmarks): keep the last 30 days or 100
+  local snapshots, within a 4 GB cache budget.
+- Pinned snapshots are never removed without user confirmation (AT-16).
+- Removing a snapshot first ensures every remaining snapshot is still
+  reconstructible: if a removed snapshot was the only path to a checkpoint, a
+  new checkpoint is materialized for its nearest retained descendant.
+- Entity and edge versions no longer referenced by any delta or checkpoint
+  are deleted.
+- Past source text without Git objects is not stored by default
+  (`history.retain_source = false`). When only metadata exists, diffs say
+  "source not available" (AT-11).
+
+## Concurrency
+
+- WAL mode, `synchronous = NORMAL`, `foreign_keys = ON`.
+- A single writer per project (OS file lock). Writes go to staging rows owned
+  by the run, published in one short transaction.
+- Readers open read transactions and pin their snapshot id for the duration of
+  a query.
+
+## Versioning
+
+- `meta.schema_version` is checked on open. Older schemas are migrated forward
+  in a transaction; newer schemas are refused with a clear error.
+- Each extractor and resolver has its own version number. Changing one marks
+  affected entities for re-analysis instead of mixing outputs silently.

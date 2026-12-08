@@ -1,2 +1,180 @@
 # RepoMap
-Understand how your codebase works, changes, and evolves.
+
+**Temporal code intelligence for local repositories.**
+Understand how your codebase is structured, how it flows, and how it has changed.
+
+[![CI](https://github.com/mutantsue/RepoMap/actions/workflows/ci.yml/badge.svg)](https://github.com/mutantsue/RepoMap/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+> **Status: pre-alpha.** RepoMap is under active development. Everything below
+> marked *planned* is part of the [roadmap](docs/roadmap.md) and is not yet
+> available. Nothing in this README should be read as a performance or accuracy
+> claim until the corresponding benchmark is published.
+
+---
+
+## What is RepoMap?
+
+RepoMap is an open-source desktop and command-line tool that indexes a local
+codebase and lets you explore:
+
+- **Structure** — files, modules, packages, symbols, and their dependencies.
+- **Flow** — static call and dependency paths between symbols, forward and backward.
+- **Change** — what changed between two commits, snapshots, or your working tree,
+  at the file, symbol, relationship, and flow level.
+- **History** — the lineage of a symbol across renames and moves, and the commits
+  that touched it.
+- **Impact** — which code and tests are likely affected by a change, with the
+  evidence path for every result.
+
+It can also assemble a size-bounded, reviewable **context bundle** for any
+AI coding assistant. RepoMap never sends that bundle anywhere; you decide what
+to share.
+
+## Principles
+
+| Principle | What it means in practice |
+|---|---|
+| Local-first | Analysis runs on your machine. There is no server and no account. |
+| Offline-first | No network access by default. Builds ban networking crates. |
+| Privacy-first | Source files are opened read-only. Secrets are excluded from scans. Logs never contain source text. |
+| Cross-platform | Windows, macOS, and Linux from a single Rust codebase. |
+| Performance-first | Streaming parsing, bounded queues, on-disk indexes, partial graphs. |
+| AI-agnostic | Context output is plain Markdown/JSON/Text/Mermaid for any tool. |
+| Honest analysis | Static results carry evidence and confidence. Unresolved and truncated results are labelled, never hidden. |
+
+**Non-goals:** SaaS, web servers, WebViews, sign-up, outbound AI calls, automatic
+code modification, being an IDE, or presenting static analysis as runtime tracing.
+
+## Feature status
+
+| Capability | CLI | Desktop | Status |
+|---|---|---|---|
+| Repository scan (gitignore, `.repomapignore`, binary/secret exclusion) | `scan` | — | planned (v0.1) |
+| Symbol and dependency index | `index`, `graph` | Architecture | planned (v0.2) |
+| Snapshot model (Git commits, worktree, non-Git projects) | `snapshot list` | History | planned (v0.2) |
+| Incremental re-analysis | `update` | background | planned (v0.3) |
+| Symbol lineage and history | `history` | History | planned (v0.3) |
+| File / symbol / edge diff | `diff` | Changes | planned (v0.3) |
+| Impact analysis with evidence paths | `impact` | Impact | planned (v0.4) |
+| Cycle detection (SCC) | `cycles` | Dependencies | planned (v0.4) |
+| Static flow tracing and flow diff | `flow`, `flow-diff` | Flow | planned (v0.4) |
+| Search | `search` | Search | planned (v0.4) |
+| AI context builder | `context` | AI Context | planned (v0.4) |
+| File watching | `watch` | background | planned (v0.6) |
+| Code health metrics and Git hotspots | `metrics` | Code Health, Git | planned (v0.6) |
+| Export (Markdown, JSON, Mermaid, CSV, DOT, GraphML) | `export` | Export | planned (v0.6) |
+
+## Language support
+
+Analysis depth is reported per language using five levels:
+
+| Level | Meaning |
+|---|---|
+| L1 | File identification |
+| L2 | Syntax tree and symbols |
+| L3 | Module / import resolution |
+| L4 | Types and references |
+| L5 | Precise semantic analysis |
+
+Tree-sitter alone does not guarantee L4/L5. Targets for the first releases:
+
+| Language | Priority | Target level | Status |
+|---|---|---|---|
+| Rust | P0 | L3 (limited call resolution) | planned |
+| Python | P0 | L3 (limited call resolution) | planned |
+| JavaScript / TypeScript | P0 | L3 (statically resolvable calls) | planned |
+| Go, Java, C#, C, C++ | P1 | L2–L3 | planned |
+| Kotlin, Swift, PHP, Ruby, SQL | P2 | L2 | roadmap |
+
+See [docs/language-support.md](docs/language-support.md) for the detailed matrix.
+
+## Installation
+
+Pre-built binaries will be published on
+[GitHub Releases](https://github.com/mutantsue/RepoMap/releases) with SHA-256
+checksums starting at v0.1. Until then, build from source.
+
+### Build from source
+
+Requirements: the Rust toolchain pinned in [`rust-toolchain.toml`](rust-toolchain.toml)
+(installed automatically by `rustup`) and a C compiler (Tree-sitter grammars and
+SQLite are compiled from source).
+
+```bash
+git clone https://github.com/mutantsue/RepoMap.git
+```
+
+```bash
+cd RepoMap && cargo build --release
+```
+
+Binaries are written to `target/release/repomap` (CLI) and
+`target/release/repomap-desktop` (GUI).
+
+Linux desktop builds need the usual windowing libraries at runtime
+(X11 or Wayland, plus `libxkbcommon`). Details will be kept in
+[docs/platforms.md](docs/platforms.md) once the desktop app lands.
+
+## Usage (planned CLI contract)
+
+```bash
+repomap scan ./project
+repomap index ./project
+repomap update ./project
+repomap search ./project --query AuthService
+repomap impact ./project --file src/auth.rs
+repomap diff ./project --from HEAD~1 --to WORKTREE
+repomap flow ./project --symbol AuthService --direction callers --depth 4
+repomap history ./project --symbol AuthService
+repomap context ./project --symbol AuthService --include-history --include-flow
+repomap export ./project --format mermaid
+```
+
+All commands support `--format json` with a versioned schema, keep data on
+stdout and diagnostics on stderr, and use stable exit codes. The full contract
+is in [docs/cli.md](docs/cli.md).
+
+## Configuration
+
+RepoMap works without configuration. Defaults can be overridden in the user
+configuration file or, only if you create it explicitly, a `repomap.toml` in the
+project root. See [`repomap.example.toml`](repomap.example.toml).
+
+Index data is stored outside your project:
+
+| OS | Location |
+|---|---|
+| Windows | `%LOCALAPPDATA%\RepoMap` |
+| macOS | `~/Library/Application Support/RepoMap` |
+| Linux | `$XDG_DATA_HOME/RepoMap` or `~/.local/share/RepoMap` |
+
+`repomap cache clear` removes index data for a project and never touches source
+files.
+
+## Security and privacy
+
+RepoMap treats your source code, its search index, and its history as sensitive
+data. It opens sources read-only, never executes repository code, build scripts,
+or macros, does not follow symlinks outside the project by default, excludes
+common secret files, and makes no network connections. Read
+[SECURITY.md](SECURITY.md) for the full model and how to report a vulnerability.
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Requirements summary](docs/requirements.md)
+- [Temporal data model](docs/data-model.md)
+- [CLI contract](docs/cli.md)
+- [Language support](docs/language-support.md)
+- [Roadmap](docs/roadmap.md)
+- [Architecture decision records](docs/adr/)
+
+## Contributing
+
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[Code of Conduct](CODE_OF_CONDUCT.md) first.
+
+## License
+
+RepoMap is released under the [MIT License](LICENSE).
