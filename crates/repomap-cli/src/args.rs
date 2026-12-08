@@ -101,6 +101,55 @@ pub enum Command {
     FlowDiff(FlowDiffArgs),
     /// Search files, paths, and symbols, or the code itself.
     Search(SearchArgs),
+    /// Build an AI context bundle for a symbol or file.
+    Context(ContextArgs),
+}
+
+/// How `context` renders text output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ContextStyle {
+    /// Markdown with fenced code blocks.
+    Markdown,
+    /// Plain text.
+    Text,
+    /// Only the Mermaid diagram of the local call flow.
+    Mermaid,
+}
+
+/// Arguments of `context`.
+#[derive(Debug, Args)]
+#[command(group(clap::ArgGroup::new("target").required(true).args(["file", "symbol"])))]
+pub struct ContextArgs {
+    /// Project root directory.
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+    /// Symbol: name, qualified name, or `id:<entity_id>`.
+    #[arg(long, value_name = "SYMBOL")]
+    pub symbol: Option<String>,
+    /// Project-relative file path.
+    #[arg(long, value_name = "PATH")]
+    pub file: Option<String>,
+    /// Token budget (default from `context.max_tokens`).
+    #[arg(long, value_name = "TOKENS")]
+    pub budget: Option<usize>,
+    /// Add the symbol's history.
+    #[arg(long)]
+    pub include_history: bool,
+    /// Add a call flow summary and a Mermaid diagram.
+    #[arg(long)]
+    pub include_flow: bool,
+    /// Leave out related tests (default from `context.include_tests`).
+    #[arg(long)]
+    pub no_tests: bool,
+    /// How far to look for callers and callees.
+    #[arg(long, value_name = "N", default_value_t = 2)]
+    pub depth: u32,
+    /// Show the plan (sections, token estimates, omissions) without code.
+    #[arg(long)]
+    pub preview: bool,
+    /// Text rendering.
+    #[arg(long, value_enum, default_value_t = ContextStyle::Markdown)]
+    pub style: ContextStyle,
 }
 
 /// Arguments of `search`.

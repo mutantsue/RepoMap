@@ -100,3 +100,9 @@ explicitly.
   snapshot. The search index is checked against the current snapshot
   generation and rebuilt (or labelled stale) when it is out of date. Schema
   v2; readers upgrade older indexes.
+- `repomap context`: AI context bundles for a symbol or file with the target's
+  source, callees, callers, related tests, an optional call-flow summary with
+  a Mermaid diagram, and history, ranked by relevance and packed into a token
+  budget with an omission list. Every included text passes a secret scanner;
+  `--preview` shows the plan without code; Markdown, text, Mermaid, and JSON
+  output.

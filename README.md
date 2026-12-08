@@ -62,7 +62,7 @@ code modification, being an IDE, or presenting static analysis as runtime tracin
 | Cycle detection (SCC) | `cycles` | Dependencies | available (CLI) |
 | Static flow tracing, path search, and flow diff | `flow`, `flow-diff` | Flow | available (CLI) |
 | Search: names, paths, camel-case words, and code text | `search` | Search | available (CLI) |
-| AI context builder | `context` | AI Context | planned (v0.4) |
+| AI context builder (ranked, budgeted, secret-redacted, previewable) | `context` | AI Context | available (CLI) |
 | File watching | `watch` | background | planned (v0.6) |
 | Code health metrics and Git hotspots | `metrics` | Code Health, Git | planned (v0.6) |
 | Export (Markdown, JSON, Mermaid, CSV, DOT, GraphML) | `export` | Export | planned (v0.6) |

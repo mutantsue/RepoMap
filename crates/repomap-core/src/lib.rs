@@ -18,6 +18,7 @@ pub mod level;
 pub mod model;
 pub mod paths;
 pub mod scan;
+pub mod secrets;
 pub mod source;
 
 pub use budget::{Budget, CancellationToken, Cancelled, Truncation};

@@ -53,7 +53,7 @@ Reporters are credited in the advisory unless they prefer otherwise.
 | Secrets | Common secret files (`.env*`, `*.pem`, `*.key`, and similar) are excluded from scanning by default. |
 | Logs | Logs contain paths, counts, and error kinds. They never contain source text or credentials. |
 | Project directory | RepoMap writes nothing into the project unless you explicitly create a `repomap.toml`. |
-| AI context | Context bundles are generated locally, shown for preview, scanned for likely secrets, and never transmitted. |
+| AI context | Context bundles are generated locally, can be previewed (`--preview`) before any code is shown, and never transmitted. Every included text passes a secret scanner (private keys, cloud and VCS tokens, JWTs, URL credentials, assigned passwords and keys); matches are replaced with `[REDACTED:<kind>]` and listed. Source is only read from disk when it still matches the analyzed snapshot. |
 
 ### Data RepoMap stores
 

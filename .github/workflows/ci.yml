@@ -142,6 +142,7 @@ jobs:
           ./target/debug/repomap flow tests/fixtures/basic --symbol login
           ./target/debug/repomap search tests/fixtures/basic --query service
           ./target/debug/repomap search tests/fixtures/basic --query verify --code
+          ./target/debug/repomap context tests/fixtures/basic --symbol login --include-flow --budget 2000
           ./target/debug/repomap flow-diff tests/fixtures/basic --symbol login --from HEAD --to WORKTREE
 
   deny:

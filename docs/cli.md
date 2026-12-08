@@ -27,7 +27,7 @@ implemented are listed in the [roadmap](roadmap.md).
 | `repomap flow <path> --from-symbol <a> --to-symbol <b> [--top-k K]` | Bounded path search between symbols. | v0.4 (available) |
 | `repomap flow-diff <path> --from <rev> --to <rev> --symbol <s>` | Compare flows between snapshots. | v0.4 (available) |
 | `repomap search <path> --query <q> [--kind ...] [--code]` | Search files, paths, symbols, and code. | v0.4 (available) |
-| `repomap context <path> --symbol <s> [--include-history] [--include-flow] [--budget N]` | Build an AI context bundle. | v0.4 |
+| `repomap context <path> --symbol <s> [--include-history] [--include-flow] [--budget N]` | Build an AI context bundle. | v0.4 (available) |
 | `repomap watch <path>` | Watch for changes and update incrementally. | v0.6 |
 | `repomap metrics <path>` | Code health metrics and hotspots. | v0.6 |
 | `repomap export <path> --format markdown\|json\|mermaid\|csv\|dot\|graphml` | Export graphs and reports. | v0.6 |
@@ -238,6 +238,37 @@ instead, line by line, case-insensitively unless the query contains capital
 letters. Files that changed on disk since the snapshot are skipped and
 reported, so matches always describe the snapshot; `--limit` bounds the
 number of matching lines.
+
+### `context`
+
+`repomap context <path> --symbol <s> | --file <path> [--budget N]
+[--include-flow] [--include-history] [--no-tests] [--depth N] [--preview]
+[--style markdown|text|mermaid]` assembles a bundle for pasting into any AI
+tool. Candidates are collected and ranked by relevance:
+
+| Section | Relevance |
+|---|---|
+| Overview | always included |
+| Target source | highest; shortened rather than dropped if it alone exceeds the budget |
+| Call flow summary (`--include-flow`) | high |
+| Declaration containing the target (for methods) | high |
+| Callees, callers | by distance (`--depth`, default 2) and confidence; candidate resolutions rank lower |
+| History (`--include-history`) | medium |
+| Related tests (unless `--no-tests` or `context.include_tests = false`) | by distance; files named after the target's module rank lowest |
+
+Sections are added in order of relevance while they fit the token budget
+(default `context.max_tokens`); everything else is listed under **Omitted**
+with the reason (`budget`, `source-unavailable`, or `changed-since-snapshot`)
+and its estimated size. Tokens are estimated as one per four characters.
+Source text is read from disk only when its hash still matches the snapshot.
+Every piece of text passes the secret scanner first; replaced values are
+listed under **Redacted** and reported as a `secrets-redacted` warning.
+
+`--preview` reports the same plan (sections, reasons, token estimates,
+omissions, redactions) without any code. The text form is Markdown by
+default; `--style text` drops the fences, and `--style mermaid` prints only
+the local call-flow diagram. `--format json` returns the bundle with every
+section and omission.
 
 ### `cycles`
 

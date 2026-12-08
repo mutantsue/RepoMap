@@ -7,6 +7,7 @@
 //! watching. See ADR-0002 for why this crate exists.
 
 pub mod changes;
+pub mod context;
 pub mod cycles;
 pub mod doctor;
 pub mod error;
@@ -31,6 +32,7 @@ use rusqlite::Connection;
 use serde::Serialize;
 
 pub use changes::{DiffReport, DiffRequest, HistoryReport, SnapshotRef};
+pub use context::{ContextBundle, ContextRequest};
 pub use cycles::{CyclesReport, CyclesRequest};
 pub use error::{Error, ErrorKind, Result};
 pub use flow::{FlowDiffReport, FlowDiffRequest, FlowReport, PathsReport};
@@ -334,6 +336,13 @@ impl Engine {
     ) -> Result<CodeSearchReport> {
         let (root, conn, snapshot) = self.current(root)?;
         search::code(&conn, &root, snapshot, text, budget)
+    }
+
+    /// Builds an AI context bundle for a symbol or file of the current
+    /// snapshot.
+    pub fn context(&self, root: &Path, request: &ContextRequest) -> Result<ContextBundle> {
+        let (root, conn, snapshot) = self.current(root)?;
+        context::build(&self.dirs, &conn, &root, snapshot, request)
     }
 
     /// Finds dependency cycles in the current snapshot.

@@ -654,3 +654,55 @@ fn search_names_and_code() {
         .assert()
         .code(2);
 }
+
+#[test]
+fn context_bundles() {
+    let env = Env::new();
+    let src = tempfile::tempdir().unwrap();
+    let root = src.path();
+    std::fs::write(
+        root.join("app.py"),
+        "def helper():\n    return 1\n\n\ndef main():\n    secret = \"hunter2hunter2\"\n    return helper()\n",
+    )
+    .unwrap();
+    let path = root.to_str().unwrap();
+    env.json(&["index", path]);
+
+    let output = env
+        .cmd()
+        .args(["context", path, "--symbol", "main", "--include-flow"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let markdown = String::from_utf8(output.stdout).unwrap();
+    assert!(markdown.starts_with("# Context: main"), "{markdown}");
+    assert!(markdown.contains("```mermaid"));
+    assert!(!markdown.contains("hunter2hunter2"));
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stderr.contains("secrets-redacted"), "{stderr}");
+
+    let json = env.json(&[
+        "context",
+        path,
+        "--symbol",
+        "main",
+        "--preview",
+        "--budget",
+        "500",
+    ]);
+    assert_eq!(json["data"]["preview"], true);
+    assert_eq!(json["data"]["max_tokens"], 500);
+    assert!(json["data"]["sections"][1].get("content").is_none());
+
+    let mermaid = env
+        .cmd()
+        .args(["context", path, "--symbol", "main", "--style", "mermaid"])
+        .output()
+        .unwrap();
+    assert!(
+        String::from_utf8(mermaid.stdout)
+            .unwrap()
+            .starts_with("flowchart LR")
+    );
+    env.cmd().args(["context", path]).assert().code(2);
+}
