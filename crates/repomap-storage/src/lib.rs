@@ -1,11 +1,24 @@
 //! SQLite-backed temporal index for RepoMap.
 //!
-//! Responsibilities (see `docs/data-model.md`):
+//! Responsibilities (see `docs/data-model.md` and ADR-0004):
 //!
 //! - Schema creation and forward-only migrations.
 //! - WAL configuration and single-writer coordination per project.
+//! - The registry of known projects.
 //! - Staging, validation, and atomic publication of snapshots.
 //! - Persistence of entity and edge versions, per-parent deltas, and
 //!   checkpoints.
 //! - Full-text search synchronized with snapshot generations.
-//! - Bounded subgraph loading for the analysis crate's algorithms.
+
+pub mod db;
+pub mod error;
+pub mod lock;
+pub mod paths;
+pub mod project;
+pub mod registry;
+
+pub use db::SCHEMA_VERSION;
+pub use error::{Error, Result};
+pub use lock::WriterLock;
+pub use project::{ProjectStore, Writer};
+pub use registry::{ProjectRecord, Registry};

@@ -47,6 +47,8 @@ from timestamps alone.
 
 ## Tables (schema v1)
 
+The authoritative DDL is `crates/repomap-storage/src/schema/v1.sql`.
+
 Types are SQLite affinities. `id` columns are `INTEGER PRIMARY KEY` unless
 stated. Blob hashes are 32-byte BLAKE3.
 
@@ -73,12 +75,13 @@ snapshots(id, kind TEXT, git_commit_oid BLOB NULL, input_hash BLOB NOT NULL,
           created_at INTEGER, status TEXT, pinned INTEGER DEFAULT 0,
           generation INTEGER NOT NULL,               -- search/index generation
           config_hash BLOB, parser_versions TEXT, resolver_versions TEXT,
-          has_source INTEGER NOT NULL)               -- source text available for diff?
+          has_source INTEGER NOT NULL,               -- source text available for diff?
+          label TEXT NULL)                           -- optional user label
 
 snapshot_parents(snapshot_id, parent_id, ordinal INTEGER,
                  PRIMARY KEY (snapshot_id, parent_id))
 
-worktree_states(snapshot_id, path_id, state TEXT)    -- staged | unstaged | untracked
+worktree_states(snapshot_id, path_id, state TEXT)    -- staged | unstaged | untracked | deleted
 ```
 
 ### Paths
@@ -103,7 +106,8 @@ entity_versions(id, entity_id, name TEXT, qualified_name TEXT,
                 decl_fingerprint BLOB NULL,          -- signature / declaration
                 body_fingerprint BLOB NULL,          -- normalized AST of body
                 interface_fingerprint BLOB NULL,     -- public surface (files/modules)
-                analysis_level INTEGER)              -- 1..5
+                analysis_level INTEGER,              -- 1..5
+                metrics TEXT NULL)                   -- JSON: loc, complexity, nesting, ...
 ```
 
 ### Edges
@@ -118,6 +122,7 @@ edges(id, kind TEXT NOT NULL,                        -- CALLS | REFERENCES | IMP
 edge_versions(id, edge_id, resolution TEXT,          -- resolved | candidates | unresolved | external
               confidence TEXT,                       -- exact | high | medium | low
               site_path_id INTEGER, site_start_byte INTEGER, site_end_byte INTEGER,
+              site_line INTEGER,
               evidence TEXT,                         -- rule id + compact JSON
               candidate_count INTEGER DEFAULT 0)
 ```
@@ -155,11 +160,22 @@ resolution_dependencies(consumer_version_id, input_kind TEXT,  -- name | module 
                         input_key TEXT, snapshot_id)
 ```
 
+### File states
+
+```sql
+file_states(snapshot_id, path_id, size INTEGER, mtime_ns INTEGER NULL,
+            content_hash BLOB,
+            PRIMARY KEY (snapshot_id, path_id)) WITHOUT ROWID
+```
+
+Metadata and content hash of every file in a snapshot, used by change
+detection (size and mtime narrow candidates, the hash confirms).
+
 ### Search
 
 ```sql
-search_docs USING fts5(name, qualified_name, path, kind,
-                       content='', tokenize='unicode61 remove_diacritics 2')
+search_docs USING fts5(name, qualified_name, path, kind, entity_id UNINDEXED,
+                       tokenize='unicode61 remove_diacritics 2')
 search_state(generation INTEGER, snapshot_id INTEGER)
 ```
 

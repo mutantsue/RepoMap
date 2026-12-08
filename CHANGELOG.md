@@ -32,3 +32,6 @@ explicitly.
   .repomapignore, configurable excludes, always-on secret patterns, binary and
   size limits, safe symlink handling (no escape, loop detection), permission
   diagnostics, BLAKE3 hashing, and BOM/CRLF/non-UTF-8 aware source decoding.
+- SQLite temporal index schema v1 with forward-only migrations, WAL, a project
+  registry, a per-project writer lock, lossless path storage, and safe cache
+  removal.

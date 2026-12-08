@@ -39,7 +39,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ planned
 |---|---|---|---|---|
 | 4 | `feat(core): add domain model, configuration, and platform paths` | Entity/edge/snapshot/span/diagnostic types, `Budget`, `CancellationToken`, TOML config with defaults and validation, layered config (user → project → CLI), data directories per OS | FR-01 foundations, PRD §14 config | ✅ |
 | 5 | `feat(core): implement repository scanner` | `ignore` parallel walk, `.repomapignore`, excludes, binary sniffing, size limit, secret patterns, symlink policy with escape and cycle detection, permission diagnostics, BLAKE3 hashing, Unicode/CRLF/BOM fixtures | FR-02, part of AT-15 | ✅ |
-| 6 | `feat(storage): add SQLite temporal schema v1 and migrations` | Schema from data-model.md, migration runner, WAL pragmas, project registry, per-project writer lock, staging tables, `GraphRead` skeleton | Storage base for every later milestone | ⬜ |
+| 6 | `feat(storage): add SQLite temporal schema v1 and migrations` | Schema from data-model.md, migration runner, WAL pragmas, project registry, project registry, per-project writer lock, lossless path storage, cache removal | Storage base for every later milestone | ✅ |
 | 7 | `feat(cli): add scan, info, doctor, and cache clear commands` | clap command tree with global options, text/JSON output envelope, exit codes, stdout/stderr split, contract tests (`assert_cmd`), cross-OS fixture scan in CI | **v0.1 gate** | ⬜ |
 
 ### v0.2 — Parsing, resolution, snapshot model
@@ -66,7 +66,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ planned
 
 | # | Commit | Scope | Delivers | Status |
 |---|---|---|---|---|
-| 18 | `feat(analysis): add impact analysis and cycle detection` | Bounded reverse traversal, direct/indirect impact, related test discovery, evidence paths, impact across deleted edges via previous graph, Tarjan SCC on file/module/package projections; `impact`, `cycles` | FR-07, FR-08 | ⬜ |
+| 18 | `feat(analysis): add impact analysis and cycle detection` | `GraphRead` trait in core with storage implementation, bounded reverse traversal, direct/indirect impact, related test discovery, evidence paths, impact across deleted edges via previous graph, Tarjan SCC on file/module/package projections; `impact`, `cycles` | FR-07, FR-08 | ⬜ |
 | 19 | `feat(analysis): add static flow tracing and flow diff` | Forward/backward flow, shortest and top-K paths, budgets with truncation markers, dynamic-dispatch candidates, flow comparison across snapshots; `flow`, `flow-diff` | FR-12, AT-08, AT-09 | ⬜ |
 | 20 | `feat(storage): add FTS5 search synchronized with snapshot generations` | Search docs for files/paths/symbols, generation sync, stale detection and rebuild, paging; `search` | FR-09, AT-10 (search) | ⬜ |
 | 21 | `feat(engine): add AI context builder` | Target selection, relevance ranking, token estimation, budget with omission list, secret scanner, Markdown/JSON/Text/Mermaid output, preview; `context` | FR-14, **v0.4 gate** | ⬜ |
