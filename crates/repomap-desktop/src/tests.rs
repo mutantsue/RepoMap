@@ -573,6 +573,14 @@ fn watching_updates_the_project_after_edits() {
     // The watcher is not busy work: settling returns while it runs.
     harness.settle();
     assert!(harness.app.watching());
+    // Edits count once the watcher has subscribed to file events.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !harness.app.watcher.as_ref().unwrap().started {
+        assert!(Instant::now() < deadline, "the watcher did not start");
+        thread::sleep(Duration::from_millis(20));
+        harness.frame(Vec::new());
+    }
+    assert!(harness.app.watch_status().starts_with("on since"));
 
     fs::write(
         root.join("pkg/core.py"),

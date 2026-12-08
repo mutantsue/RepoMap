@@ -24,6 +24,9 @@ pub struct Watcher {
     pub root: std::path::PathBuf,
     /// Events from the watcher thread.
     pub events: Receiver<WatchEvent>,
+    /// Whether the watcher has subscribed to file events: edits made
+    /// before then are picked up by the next change, not on their own.
+    pub started: bool,
     /// Snapshots published while watching.
     pub updates: usize,
 }
@@ -94,6 +97,7 @@ impl App {
             task,
             root: watched,
             events,
+            started: false,
             updates: 0,
         });
     }
@@ -119,6 +123,7 @@ impl App {
         let mut notice = None;
         for event in watcher.events.try_iter() {
             match event {
+                WatchEvent::Started { .. } => watcher.started = true,
                 WatchEvent::Updated { report } if report.current => {
                     watcher.updates += 1;
                     refresh = true;
@@ -156,6 +161,7 @@ impl App {
     pub(crate) fn watch_status(&self) -> String {
         match &self.watcher {
             None => "off".to_owned(),
+            Some(watcher) if !watcher.started => "starting".to_owned(),
             Some(watcher) => {
                 let task = self.tasks.tasks().iter().find(|t| t.id == watcher.task);
                 let since = task.map(|t| t.started.elapsed()).unwrap_or_default();
