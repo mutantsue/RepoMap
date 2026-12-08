@@ -64,6 +64,7 @@ pub fn run(engine: &Engine, args: &GraphArgs, global: &GlobalArgs, out: &mut Out
     let config = super::load_config(engine, Some(&args.path), global)?;
     let request = GraphRequest {
         level: match args.level {
+            Level::Symbol => GraphLevel::Symbol,
             Level::File => GraphLevel::File,
             Level::Module => GraphLevel::Module,
             Level::Package => GraphLevel::Package,

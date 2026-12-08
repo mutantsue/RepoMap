@@ -299,6 +299,33 @@ fn graph_lifts_symbol_edges_to_files_and_modules() {
         .collect();
     assert_eq!(nodes, vec!["web"]);
 
+    let symbols = env.json(&[
+        "graph",
+        root,
+        "--level",
+        "symbol",
+        "--focus",
+        "app/api.py",
+        "--depth",
+        "0",
+    ]);
+    let nodes = symbols["data"]["nodes"].as_array().unwrap();
+    assert!(
+        nodes
+            .iter()
+            .all(|n| n["id"].as_str().unwrap().starts_with("app/api.py")),
+        "{nodes:?}"
+    );
+    let symbol = nodes
+        .iter()
+        .find(|n| n["kind"] == "symbol")
+        .expect("symbol nodes");
+    assert!(symbol["id"].as_str().unwrap().contains('#'));
+    assert!(symbol["line"].is_u64());
+    assert!(symbol["symbol_kind"].is_string());
+    let file = nodes.iter().find(|n| n["kind"] == "file").unwrap();
+    assert!(file.get("line").is_none(), "file nodes keep the old shape");
+
     let limited = env
         .cmd()
         .args(["graph", root, "--max-nodes", "2", "--format", "json"])

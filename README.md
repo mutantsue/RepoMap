@@ -53,7 +53,8 @@ code modification, being an IDE, or presenting static analysis as runtime tracin
 | Repository scan (gitignore, `.repomapignore`, binary/secret exclusion) | `scan` | — | available |
 | Project status, environment check, cache removal | `info`, `doctor`, `cache clear` | Overview | available |
 | Desktop shell: open folder, recent projects, background tasks with progress and cancel, light/dark, scaling, keyboard navigation | — | all views | available |
-| Symbol and dependency index (Rust, Python, JavaScript, TypeScript) | `index`, `graph` | Architecture | available (CLI) |
+| Symbol and dependency index (Rust, Python, JavaScript, TypeScript) | `index`, `graph` | Symbols, Architecture, Code | available |
+| Hierarchical architecture graph (package → module → file → symbol), lazy, capped, filterable | `graph --level` | Architecture | available |
 | Snapshot DAG: Git commits (incl. merges), worktree state, local snapshots, past commits on demand | `index [--rev]`, `snapshot list` | History | available (CLI) |
 | Retention: pinning, age/count/size limits, reconstructible garbage collection | `snapshot pin\|unpin\|gc` | History | available (CLI) |
 | Incremental re-analysis (parse cache, dependency-driven re-resolution) | `update` | background | available (CLI) |
@@ -62,7 +63,7 @@ code modification, being an IDE, or presenting static analysis as runtime tracin
 | Impact analysis with evidence paths and related tests | `impact` | Impact | available (CLI) |
 | Cycle detection (SCC) | `cycles` | Dependencies | available (CLI) |
 | Static flow tracing, path search, and flow diff | `flow`, `flow-diff` | Flow | available (CLI) |
-| Search: names, paths, camel-case words, and code text | `search` | Search | available (CLI) |
+| Search: names, paths, camel-case words, and code text | `search` | Search | available |
 | AI context builder (ranked, budgeted, secret-redacted, previewable) | `context` | AI Context | available (CLI) |
 | File watching | `watch` | background | planned (v0.6) |
 | Code health metrics and Git hotspots | `metrics` | Code Health, Git | planned (v0.6) |
@@ -161,13 +162,19 @@ into a navigator, the main view, an inspector (`Ctrl+I`), and the task bar.
 |---|---|
 | `Ctrl+O` | Open folder |
 | `F5` | Index or update the project |
-| `Ctrl+1`, `Ctrl+2`, … | Switch view |
+| `Ctrl+1` … `Ctrl+6` | Overview, Search, Symbols, Architecture, Code, Snapshots |
+| `Ctrl+F` | Search |
 | `Ctrl+I` | Show or hide the inspector |
 | `Ctrl+,` | Settings (theme, interface scale, recent projects) |
 | `Ctrl+W` | Close project |
 | `Esc` | Cancel running tasks |
 | `F1` | List all shortcuts |
 | `Ctrl` + `+` / `-` / `0` | Zoom in, out, reset |
+
+In the architecture graph, drag to pan and scroll to zoom; arrow keys move
+the selection, `Enter` (or a double click) drills into a node, `Backspace`
+goes back, and `F` fits the graph. In search results, `Up`/`Down` move and
+`Enter` opens the code.
 
 On macOS, `Cmd` replaces `Ctrl`. Settings are stored in `desktop.json` in the
 RepoMap configuration directory. Platform notes are in

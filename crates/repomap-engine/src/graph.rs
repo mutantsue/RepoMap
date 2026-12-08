@@ -1,9 +1,11 @@
-//! Aggregated dependency graphs at file, module, and package level.
+//! Aggregated dependency graphs at symbol, file, module, and package level.
 //!
 //! Symbol-level edges are lifted to the requested level: a call from a
 //! function in `a.rs` to one in `b.rs` counts as a `CALLS` edge from `a.rs`
 //! to `b.rs`. Modules are directories; packages are top-level directories
-//! (files in the project root belong to package `.`). Containment edges and
+//! (files in the project root belong to package `.`). At symbol level every
+//! declaration is its own node (`<path>#<qualified name>`) and files remain
+//! nodes for their imports. Containment edges and
 //! edges inside one group are omitted; external and unresolved targets are
 //! counted, and external packages can be shown as nodes.
 
@@ -11,13 +13,15 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::Path;
 
 use repomap_core::{EdgeKind, EntityId, EntityKind, Resolution, SnapshotId};
-use repomap_storage::{SnapshotGraph, paths::display_path};
+use repomap_storage::{SnapshotGraph, StoredEntity, paths::display_path};
 use serde::Serialize;
 
 /// Aggregation level.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GraphLevel {
+    /// One node per declared symbol, plus one per file.
+    Symbol,
     /// One node per file.
     File,
     /// One node per directory.
@@ -46,14 +50,21 @@ pub struct GraphRequest {
 /// A node of the aggregated graph.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct GraphNode {
-    /// Stable id: a path, directory, package, or `external:<name>`.
+    /// Stable id: `<path>#<qualified name>`, a path, directory, package, or
+    /// `external:<name>`.
     pub id: String,
-    /// `file`, `module`, `package`, or `external`.
+    /// `symbol`, `file`, `module`, `package`, or `external`.
     pub kind: &'static str,
     /// Files in the group.
     pub files: usize,
     /// Symbols declared in the group.
     pub symbols: usize,
+    /// Kind of declaration (symbol nodes).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub symbol_kind: Option<&'static str>,
+    /// First line of the declaration (symbol nodes).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<u32>,
 }
 
 /// An aggregated edge.
@@ -92,9 +103,11 @@ pub struct GraphView {
     pub truncated: bool,
 }
 
-fn group(path: &Path, level: GraphLevel) -> String {
+fn group(entity: &StoredEntity, path: &Path, level: GraphLevel) -> String {
     let display = display_path(path);
     match level {
+        GraphLevel::Symbol if entity.kind == EntityKind::File => display,
+        GraphLevel::Symbol => format!("{display}#{}", entity.qualified_name),
         GraphLevel::File => display,
         GraphLevel::Module => match display.rsplit_once('/') {
             Some((dir, _)) => dir.to_owned(),
@@ -107,8 +120,10 @@ fn group(path: &Path, level: GraphLevel) -> String {
     }
 }
 
-fn level_kind(level: GraphLevel) -> &'static str {
+fn level_kind(entity: &StoredEntity, level: GraphLevel) -> &'static str {
     match level {
+        GraphLevel::Symbol if entity.kind == EntityKind::File => "file",
+        GraphLevel::Symbol => "symbol",
         GraphLevel::File => "file",
         GraphLevel::Module => "module",
         GraphLevel::Package => "package",
@@ -122,12 +137,21 @@ pub fn build(snapshot: SnapshotId, graph: &SnapshotGraph, request: &GraphRequest
     let mut nodes: BTreeMap<String, GraphNode> = BTreeMap::new();
     for entity in &graph.entities {
         let Some(path) = &entity.path else { continue };
-        let id = group(path, level);
+        let id = group(entity, path, level);
+        let symbol_node = level == GraphLevel::Symbol && entity.kind != EntityKind::File;
         let node = nodes.entry(id.clone()).or_insert_with(|| GraphNode {
             id: id.clone(),
-            kind: level_kind(level),
+            kind: level_kind(entity, level),
             files: 0,
             symbols: 0,
+            symbol_kind: entity
+                .symbol_kind
+                .filter(|_| symbol_node)
+                .map(|kind| kind.as_str()),
+            line: entity
+                .span
+                .filter(|_| symbol_node)
+                .map(|span| span.start_line),
         });
         match entity.kind {
             EntityKind::File => node.files += 1,
@@ -167,6 +191,8 @@ pub fn build(snapshot: SnapshotId, graph: &SnapshotGraph, request: &GraphRequest
                             kind: "external",
                             files: 0,
                             symbols: 0,
+                            symbol_kind: None,
+                            line: None,
                         });
                         id
                     } else {
@@ -207,7 +233,11 @@ pub fn build(snapshot: SnapshotId, graph: &SnapshotGraph, request: &GraphRequest
             let focus = focus.trim_end_matches('/');
             let starts: Vec<String> = nodes
                 .keys()
-                .filter(|id| *id == focus || id.starts_with(&format!("{focus}/")))
+                .filter(|id| {
+                    *id == focus
+                        || id.starts_with(&format!("{focus}/"))
+                        || id.starts_with(&format!("{focus}#"))
+                })
                 .cloned()
                 .collect();
             let mut adjacency: HashMap<&str, Vec<&str>> = HashMap::new();

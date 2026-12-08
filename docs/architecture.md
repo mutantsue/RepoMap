@@ -155,14 +155,39 @@ Graph algorithms run on bounded subgraphs, never on the full graph:
 - Traversals (`flow`, `impact`) are BFS/DFS with a `Budget`
   (`max_depth`, `max_nodes`, `max_paths`, `deadline`) and return a `Truncation`
   marker when a limit is hit.
-- Cycles use an iterative Tarjan SCC on the file/module/package projection,
-  which is small relative to the symbol graph; the projection is size-checked
-  before loading.
+- Cycles use an iterative Tarjan SCC on the symbol/file/module/package
+  projection (symbol level finds recursion).
 - Path search returns the shortest path or top-K candidate paths, each with
   per-edge evidence and the weakest confidence along the path.
 
 Every query result carries the snapshot it was computed against, the analysis
 level of the involved languages, and the unresolved references it touched.
+
+## Desktop application
+
+The desktop app (`repomap-desktop`) is a thin presentation layer over the
+same `Engine` as the CLI:
+
+- **Shell.** Menu bar, navigator (views), main view, inspector (details of
+  the current selection), and task bar. Settings live in `desktop.json`.
+- **Background work.** Every engine call runs on a worker thread from a task
+  queue. Indexing tasks show progress and can be cancelled; interactive
+  queries (search, outline, graph, source) are *quiet* tasks: a new query of
+  the same kind cancels and supersedes the previous one, and stale results
+  are dropped. When a new snapshot is published, derived views are reloaded
+  in place.
+- **Architecture graph.** Loaded lazily one level at a time
+  (package → module → file → symbol) with `graph --level` semantics and a
+  focus, so only the part being looked at is computed. Each level is capped
+  (500 nodes by default) and says when nodes were left out. Layout is a
+  deterministic layered layout computed off the interface thread; the canvas
+  culls everything outside the viewport and drops labels, arrows, and boxes
+  as the view zooms out. Recently viewed levels are cached.
+- **Code view.** Shows a file only when its content still matches the
+  analyzed snapshot (`Engine::source`), so highlighted line ranges are always
+  the analyzed ones. Rows are virtualized.
+- **Testing.** The interface is exercised headlessly with
+  `egui::Context::run_ui` against temporary data directories.
 
 ## Concurrency and consistency
 

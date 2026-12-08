@@ -64,6 +64,9 @@ pub struct TaskInfo {
     pub started: Instant,
     /// Completion time, once finished.
     pub finished: Option<Instant>,
+    /// Quiet tasks (interactive queries) leave the list as soon as they
+    /// finish instead of lingering as "done".
+    pub quiet: bool,
     cancel: CancellationToken,
 }
 
@@ -149,18 +152,35 @@ impl<T: Send + 'static> TaskQueue<T> {
     where
         F: FnOnce(&TaskContext) -> Outcome<T> + Send + 'static,
     {
+        self.start(title.into(), false, work)
+    }
+
+    /// Like [`Self::spawn`], for short interactive queries: the task is
+    /// dropped from the list as soon as it finishes.
+    pub fn spawn_quiet<F>(&mut self, title: impl Into<String>, work: F) -> TaskId
+    where
+        F: FnOnce(&TaskContext) -> Outcome<T> + Send + 'static,
+    {
+        self.start(title.into(), true, work)
+    }
+
+    fn start<F>(&mut self, title: String, quiet: bool, work: F) -> TaskId
+    where
+        F: FnOnce(&TaskContext) -> Outcome<T> + Send + 'static,
+    {
         let id = self.next_id;
         self.next_id += 1;
         let cancel = CancellationToken::new();
         self.tasks.push(TaskInfo {
             id,
-            title: title.into(),
+            title,
             state: TaskState::Running(TaskProgress {
                 stage: "Starting".to_owned(),
                 fraction: None,
             }),
             started: Instant::now(),
             finished: None,
+            quiet,
             cancel: cancel.clone(),
         });
         let context = TaskContext {
@@ -222,9 +242,10 @@ impl<T: Send + 'static> TaskQueue<T> {
             finished.push((id, result));
         }
         let now = Instant::now();
-        self.tasks.retain(|task| {
-            task.finished
-                .is_none_or(|at| now.duration_since(at) < FINISHED_VISIBLE)
+        self.tasks.retain(|task| match task.finished {
+            None => true,
+            Some(_) if task.quiet => false,
+            Some(at) => now.duration_since(at) < FINISHED_VISIBLE,
         });
         finished
     }
@@ -305,6 +326,15 @@ mod tests {
         assert!(wakes.load(Ordering::Relaxed) >= 2);
         let states: Vec<_> = queue.tasks().iter().map(|task| &task.state).collect();
         assert!(states.contains(&&TaskState::Done));
+    }
+
+    #[test]
+    fn quiet_tasks_leave_the_list_when_done() {
+        let mut queue = TaskQueue::new(Arc::new(|| {}));
+        let id = queue.spawn_quiet("query", |_| Outcome::Done(1));
+        assert!(queue.tasks()[0].quiet);
+        assert_eq!(wait_for(&mut queue, 1), [(id, Ok(1))]);
+        assert!(queue.tasks().is_empty());
     }
 
     #[test]

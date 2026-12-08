@@ -76,7 +76,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ planned
 | # | Commit | Scope | Delivers | Status |
 |---|---|---|---|---|
 | 22 | `feat(desktop): add application shell and project management` | eframe app, layout (navigator / main / inspector / task bar), open folder (`rfd`), recent projects, settings, background task queue with progress and cancel, light/dark, DPI, keyboard navigation | FR-01 (GUI) | ✅ |
-| 23 | `feat(desktop): add overview, search, symbols, and architecture graph` | Hierarchical graph (project → package → module → file → symbol), lazy loading, viewport culling, LOD, 500-node default cap, filters, code view | FR-06, FR-09 (GUI) | ⬜ |
+| 23 | `feat(desktop): add overview, search, symbols, and architecture graph` | Hierarchical graph (project → package → module → file → symbol), lazy loading, viewport culling, LOD, 500-node default cap, filters, code view | FR-06, FR-09 (GUI) | ✅ |
 | 24 | `feat(desktop): add history, changes, flow, impact, and AI context views` | Git DAG vs local snapshots, base/target selection, lineage timeline, diff with linked graph, flow with change colours + icons + legend, impact, context preview and copy | **v0.5 gate** | ⬜ |
 
 ### v0.6 — Workflow

@@ -14,7 +14,7 @@ implemented are listed in the [roadmap](roadmap.md).
 | `repomap doctor` | Check environment, data directories, and build capabilities. | v0.1 |
 | `repomap cache clear <path>` | Delete index data for a project. Never touches sources. | v0.1 |
 | `repomap index <path>` | Full analysis; publishes a snapshot. | v0.2 |
-| `repomap graph <path> [--depth N] [--level file\|module\|package]` | Print a bounded dependency graph. | v0.2 |
+| `repomap graph <path> [--depth N] [--level symbol\|file\|module\|package]` | Print a bounded dependency graph. | v0.2 |
 | `repomap snapshot list <path>` | List snapshots (DAG, kind, status, pinned). | v0.2 |
 | `repomap snapshot pin\|unpin <path> <id>` | Protect a snapshot from retention. | v0.3 (available) |
 | `repomap snapshot gc <path> [--dry-run]` | Apply the retention policy now. | v0.3 (available) |
@@ -79,6 +79,7 @@ Lifts symbol-level relationships of the current snapshot to the chosen level:
 
 | `--level` | Node | Example id |
 |---|---|---|
+| `symbol` | one declaration, plus one node per file for imports | `src/auth.rs#AuthService::login` |
 | `file` (default) | one file | `src/auth.rs` |
 | `module` | one directory (`.` is the root) | `crates/core/src` |
 | `package` | one top-level directory | `crates` |
@@ -272,7 +273,7 @@ section and omission.
 
 ### `cycles`
 
-`repomap cycles <path> [--level file|module|package] [--kind ...]
+`repomap cycles <path> [--level symbol|file|module|package] [--kind ...]
 [--include-candidates]` projects the current snapshot onto files, modules
 (directories), or packages (top-level directories) and reports strongly
 connected groups, largest first. Each group lists its nodes, the edges

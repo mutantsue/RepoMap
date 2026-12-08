@@ -613,3 +613,87 @@ fn code_search_reads_only_unchanged_files() {
     assert_eq!(after.changed_since_snapshot, ["b.py"]);
     assert_eq!(after.matches.len(), 1);
 }
+
+#[test]
+fn symbol_graph_outline_and_source() {
+    let mut p = Project::new(&[
+        (
+            "app/core.py",
+            "class Store:\n    def load(self):\n        return parse()\n\n\ndef parse():\n    return 1\n",
+        ),
+        (
+            "app/main.py",
+            "from app.core import parse\n\n\ndef main():\n    return parse()\n",
+        ),
+    ]);
+    let view = p
+        .engine
+        .graph(
+            p.root(),
+            &repomap_engine::GraphRequest {
+                level: GraphLevel::Symbol,
+                focus: Some("app/core.py".to_owned()),
+                depth: 1,
+                max_nodes: 500,
+                include_external: false,
+                kinds: Vec::new(),
+            },
+        )
+        .unwrap();
+    let ids: Vec<_> = view.nodes.iter().map(|node| node.id.as_str()).collect();
+    assert!(ids.contains(&"app/core.py#Store.load"), "{ids:?}");
+    assert!(
+        ids.contains(&"app/main.py#main"),
+        "callers one hop away: {ids:?}"
+    );
+    let parse = view
+        .nodes
+        .iter()
+        .find(|node| node.id == "app/core.py#parse")
+        .unwrap();
+    assert_eq!(parse.kind, "symbol");
+    assert_eq!(parse.symbol_kind, Some("function"));
+    assert_eq!(parse.line, Some(6));
+    assert!(
+        view.edges
+            .iter()
+            .any(|edge| edge.source == "app/core.py#Store.load"
+                && edge.target == "app/core.py#parse"
+                && edge.kinds.contains_key("CALLS"))
+    );
+    assert!(
+        view.nodes
+            .iter()
+            .any(|node| node.id == "app/main.py" && node.kind == "file"),
+        "files stay nodes for imports"
+    );
+
+    let outline = p.engine.outline(p.root()).unwrap();
+    let paths: Vec<_> = outline
+        .files
+        .iter()
+        .map(|file| file.path.as_str())
+        .collect();
+    assert_eq!(paths, ["app/core.py", "app/main.py"]);
+    let core = &outline.files[0];
+    assert_eq!(core.language.as_deref(), Some("python"));
+    let names: Vec<_> = core
+        .symbols
+        .iter()
+        .map(|entry| (entry.name.as_str(), entry.depth))
+        .collect();
+    assert_eq!(names, [("Store", 0), ("load", 1), ("parse", 0)]);
+    assert_eq!(core.symbols[1].line, Some(2));
+
+    let source = p.engine.source(p.root(), "app/main.py").unwrap();
+    assert_eq!(source.status, repomap_engine::SourceStatus::Current);
+    assert!(source.text.unwrap().starts_with("from app.core"));
+    for bad in ["../outside.py", "/etc/passwd", "app/missing.py"] {
+        let error = p.engine.source(p.root(), bad).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::Usage, "{bad}");
+    }
+    p.write("app/main.py", "def main():\n    return 2\n");
+    let changed = p.engine.source(p.root(), "app/main.py").unwrap();
+    assert_eq!(changed.status, repomap_engine::SourceStatus::Changed);
+    assert!(changed.text.is_none());
+}

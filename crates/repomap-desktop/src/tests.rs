@@ -12,6 +12,7 @@ use repomap_engine::Engine;
 
 use crate::app::{self, App, View};
 use crate::settings::{self, Settings, Theme};
+use crate::views::search::SearchResults;
 
 struct Harness {
     ctx: egui::Context,
@@ -212,5 +213,143 @@ fn every_shortcut_is_distinct() {
         for (_, other) in &shortcuts[index + 1..] {
             assert_ne!(shortcut, other);
         }
+    }
+}
+
+fn indexed_harness() -> (Harness, tempfile::TempDir) {
+    let mut harness = Harness::new();
+    let project_dir = tempfile::tempdir().unwrap();
+    sample_project(project_dir.path());
+    harness.app.open_project(project_dir.path().to_path_buf());
+    harness.settle();
+    harness.app.index_project();
+    harness.settle();
+    assert!(harness.app.project().unwrap().info.indexed);
+    (harness, project_dir)
+}
+
+#[test]
+fn search_symbols_and_code_views() {
+    let (mut harness, _project) = indexed_harness();
+
+    harness.press(app::FIND);
+    assert_eq!(harness.app.view(), View::Search);
+    harness.app.search.text = "parse".to_owned();
+    harness.app.search_now();
+    harness.settle();
+    let Some(SearchResults::Names(report)) = &harness.app.search.results else {
+        panic!("name results expected");
+    };
+    assert!(report.results.iter().any(|result| result.name == "parse"));
+    // Keyboard: Down selects the first row, Enter opens it in the code view.
+    harness.frame(vec![key(egui::Key::ArrowDown)]);
+    assert!(harness.app.selection().is_some());
+
+    harness.app.search.code = true;
+    harness.app.search.text = "strip".to_owned();
+    harness.app.search_now();
+    harness.settle();
+    let Some(SearchResults::Code(report)) = &harness.app.search.results else {
+        panic!("code results expected");
+    };
+    assert_eq!(report.matches.len(), 1);
+    assert_eq!(report.matches[0].path, "pkg/core.py");
+
+    harness.press(View::Symbols.shortcut());
+    harness.settle();
+    let outline = harness.app.symbols.outline.clone().expect("outline loaded");
+    assert_eq!(outline.files.len(), 3);
+    harness.app.symbols.filter = "load".to_owned();
+    harness.frame(Vec::new());
+
+    harness
+        .app
+        .open_code("pkg/core.py".to_owned(), Some(4), Some(5));
+    assert_eq!(harness.app.view(), View::Code);
+    harness.settle();
+    assert_eq!(harness.app.code.lines.len(), 6);
+    assert_eq!(harness.app.code.line, Some(4));
+}
+
+#[test]
+fn architecture_drills_down_to_symbols() {
+    let (mut harness, _project) = indexed_harness();
+    harness.press(View::Architecture.shortcut());
+    harness.settle();
+    let model = harness
+        .app
+        .architecture
+        .model
+        .clone()
+        .expect("package graph");
+    assert_eq!(model.view.level, repomap_engine::GraphLevel::Package);
+    let ids: Vec<_> = model
+        .view
+        .nodes
+        .iter()
+        .map(|node| node.id.as_str())
+        .collect();
+    assert_eq!(ids, [".", "pkg"]);
+    assert!(
+        model
+            .view
+            .edges
+            .iter()
+            .any(|edge| edge.source == "." && edge.target == "pkg")
+    );
+
+    // Drill into `pkg`: its modules, then its files, then a file's symbols.
+    harness.app.drill(model.find("pkg").unwrap());
+    harness.settle();
+    let modules = harness.app.architecture.model.clone().unwrap();
+    assert_eq!(modules.view.level, repomap_engine::GraphLevel::Module);
+    harness.app.drill(modules.find("pkg").unwrap());
+    harness.settle();
+    let files = harness.app.architecture.model.clone().unwrap();
+    assert_eq!(files.view.level, repomap_engine::GraphLevel::File);
+    harness.app.drill(files.find("pkg/core.py").unwrap());
+    harness.settle();
+    let symbols = harness.app.architecture.model.clone().unwrap();
+    assert_eq!(symbols.view.level, repomap_engine::GraphLevel::Symbol);
+    let load = symbols.find("pkg/core.py#load").expect("symbol node");
+    assert!(
+        symbols
+            .view
+            .edges
+            .iter()
+            .any(|edge| edge.source == "pkg/core.py#load" && edge.target == "pkg/core.py#parse")
+    );
+
+    // Drilling into a symbol opens its source.
+    harness.app.drill(load);
+    assert_eq!(harness.app.view(), View::Code);
+    harness.settle();
+    assert_eq!(harness.app.code.line, Some(1));
+
+    // Back returns to the file level, served from the cache.
+    harness.app.set_view(View::Architecture);
+    assert!(harness.app.architecture.back());
+    harness.frame(Vec::new());
+    assert!(!harness.app.busy(), "cached level needs no query");
+    assert_eq!(
+        harness.app.architecture.model.as_ref().unwrap().view.level,
+        repomap_engine::GraphLevel::File
+    );
+
+    // A new snapshot reloads the graph where the user was.
+    harness.app.index_project();
+    harness.settle();
+    let reloaded = harness.app.architecture.model.clone().unwrap();
+    assert_eq!(reloaded.view.level, repomap_engine::GraphLevel::File);
+    assert_ne!(reloaded.view.snapshot, files.view.snapshot);
+}
+
+fn key(key: egui::Key) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
     }
 }

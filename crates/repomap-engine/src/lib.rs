@@ -6,6 +6,7 @@
 //! cancellation, the query API, the AI context builder, exporters, and file
 //! watching. See ADR-0002 for why this crate exists.
 
+pub mod browse;
 pub mod changes;
 pub mod context;
 pub mod cycles;
@@ -31,6 +32,7 @@ use repomap_storage::ProjectStore;
 use rusqlite::Connection;
 use serde::Serialize;
 
+pub use browse::{FileOutline, OutlineEntry, OutlineReport, SourceFile, SourceStatus};
 pub use changes::{DiffReport, DiffRequest, HistoryReport, SnapshotRef};
 pub use context::{ContextBundle, ContextRequest};
 pub use cycles::{CyclesReport, CyclesRequest};
@@ -343,6 +345,20 @@ impl Engine {
     pub fn context(&self, root: &Path, request: &ContextRequest) -> Result<ContextBundle> {
         let (root, conn, snapshot) = self.current(root)?;
         context::build(&self.dirs, &conn, &root, snapshot, request)
+    }
+
+    /// Lists the declarations of every file in the current snapshot.
+    pub fn outline(&self, root: &Path) -> Result<OutlineReport> {
+        let (_, conn, snapshot) = self.current(root)?;
+        let stored = repomap_storage::load_graph(&conn, snapshot)?;
+        Ok(browse::outline(snapshot, &stored))
+    }
+
+    /// Reads a file of the current snapshot when it still matches the
+    /// analyzed content.
+    pub fn source(&self, root: &Path, path: &str) -> Result<SourceFile> {
+        let (root, conn, snapshot) = self.current(root)?;
+        browse::source(&conn, &root, snapshot, path)
     }
 
     /// Finds dependency cycles in the current snapshot.

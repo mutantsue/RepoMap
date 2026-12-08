@@ -110,3 +110,10 @@ explicitly.
   open folder (system dialog or typed path), recent projects, settings (theme,
   interface scale) in `desktop.json`, background task queue with progress and
   cancellation, keyboard shortcuts.
+- Desktop Search, Symbols, Architecture, and Code views: debounced name and
+  code search with keyboard navigation; project tree down to declarations;
+  lazily loaded hierarchical graph (package, module, file, symbol) with a
+  500-node cap, layered layout, viewport culling, level of detail,
+  relationship filters, and drill-down; analyzed source with highlighted
+  ranges. Engine: `graph --level symbol`, `Engine::outline`, and
+  `Engine::source`.

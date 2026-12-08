@@ -346,6 +346,8 @@ pub struct HistoryArgs {
 /// Graph aggregation level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum Level {
+    /// One node per declared symbol, plus one per file.
+    Symbol,
     /// One node per file.
     File,
     /// One node per directory.

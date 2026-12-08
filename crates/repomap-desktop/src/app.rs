@@ -5,6 +5,7 @@
 //! bottom. All engine work runs on the [`TaskQueue`]; the interface thread
 //! only renders results.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
@@ -12,11 +13,18 @@ use std::thread;
 
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
 use repomap_engine::project::ProjectInfo;
-use repomap_engine::{Engine, ErrorKind, IndexReport, Progress, SnapshotEntry};
+use repomap_engine::{
+    Engine, ErrorKind, IndexReport, OutlineReport, Progress, SnapshotEntry, SourceFile,
+};
 
 use crate::display;
+use crate::graph::GraphModel;
 use crate::settings::{SCALE_RANGE, Settings, Theme};
 use crate::tasks::{Outcome, TaskContext, TaskId, TaskQueue, TaskState, Waker};
+use crate::views::architecture::{ArchitectureState, GraphKey};
+use crate::views::code::CodeState;
+use crate::views::search::{SearchResults, SearchState};
+use crate::views::symbols::{DirTree, SymbolsState};
 
 /// Opens the folder picker.
 pub const OPEN: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::O);
@@ -30,6 +38,8 @@ pub const INSPECTOR: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND
 pub const SETTINGS: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Comma);
 /// Lists keyboard shortcuts.
 pub const HELP: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::F1);
+/// Focuses the search field.
+pub const FIND: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::F);
 /// Cancels running tasks when no text field has focus.
 pub const CANCEL: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::Escape);
 
@@ -38,18 +48,37 @@ pub const CANCEL: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key:
 pub enum View {
     /// Project summary and index status.
     Overview,
+    /// Name, path, and code search.
+    Search,
+    /// Project tree down to declarations.
+    Symbols,
+    /// Hierarchical dependency graph.
+    Architecture,
+    /// Source of one file.
+    Code,
     /// Published snapshots.
     Snapshots,
 }
 
 impl View {
     /// Every view, in navigator order.
-    pub const ALL: [Self; 2] = [Self::Overview, Self::Snapshots];
+    pub const ALL: [Self; 6] = [
+        Self::Overview,
+        Self::Search,
+        Self::Symbols,
+        Self::Architecture,
+        Self::Code,
+        Self::Snapshots,
+    ];
 
     /// Navigator label.
     pub fn label(self) -> &'static str {
         match self {
             Self::Overview => "Overview",
+            Self::Search => "Search",
+            Self::Symbols => "Symbols",
+            Self::Architecture => "Architecture",
+            Self::Code => "Code",
             Self::Snapshots => "Snapshots",
         }
     }
@@ -108,10 +137,53 @@ impl Project {
     }
 }
 
-/// Result of a project task.
-pub struct Job {
-    project: Project,
-    message: Option<String>,
+/// Result of a background task.
+pub enum Job {
+    /// A project was opened, indexed, or changed.
+    Project {
+        /// The reloaded project.
+        project: Box<Project>,
+        /// Message for the notice bar.
+        message: Option<String>,
+    },
+    /// Search results.
+    Search(SearchResults),
+    /// Symbol outline.
+    Outline(Arc<OutlineReport>),
+    /// A laid-out graph.
+    Graph(GraphKey, Arc<GraphModel>),
+    /// A file's text.
+    Source(SourceFile),
+}
+
+/// Interactive queries; a new one of a kind supersedes the previous.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Query {
+    /// Name or code search.
+    Search,
+    /// Symbol outline.
+    Outline,
+    /// Architecture graph.
+    Graph,
+    /// File text.
+    Source,
+}
+
+/// The file, symbol, or graph node the user selected last.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Selection {
+    /// `file`, `package`, `module`, or a declaration kind.
+    pub kind: String,
+    /// Display name.
+    pub label: String,
+    /// Project-relative file path, when the selection is in a file.
+    pub path: Option<String>,
+    /// First line.
+    pub line: Option<u32>,
+    /// Last line.
+    pub end_line: Option<u32>,
+    /// Qualified name of a declaration.
+    pub qualified_name: Option<String>,
 }
 
 /// A message shown above the main view until dismissed.
@@ -125,23 +197,29 @@ pub struct Notice {
 
 /// Root application state.
 pub struct App {
-    engine: Engine,
-    settings: Settings,
-    settings_path: PathBuf,
-    settings_dirty: bool,
-    tasks: TaskQueue<Job>,
-    waker: Waker,
-    pending: Option<TaskId>,
-    project: Option<Project>,
-    view: View,
-    selected_snapshot: Option<i64>,
-    path_input: String,
-    picker: Option<Receiver<Option<PathBuf>>>,
-    notice: Option<Notice>,
-    show_settings: bool,
-    show_shortcuts: bool,
-    show_about: bool,
-    applied_theme: Option<Theme>,
+    pub(crate) engine: Engine,
+    pub(crate) settings: Settings,
+    pub(crate) settings_path: PathBuf,
+    pub(crate) settings_dirty: bool,
+    pub(crate) tasks: TaskQueue<Job>,
+    pub(crate) waker: Waker,
+    pub(crate) pending: Option<TaskId>,
+    pub(crate) queries: HashMap<Query, TaskId>,
+    pub(crate) project: Option<Project>,
+    pub(crate) view: View,
+    pub(crate) selection: Option<Selection>,
+    pub(crate) selected_snapshot: Option<i64>,
+    pub(crate) search: SearchState,
+    pub(crate) symbols: SymbolsState,
+    pub(crate) architecture: ArchitectureState,
+    pub(crate) code: CodeState,
+    pub(crate) path_input: String,
+    pub(crate) picker: Option<Receiver<Option<PathBuf>>>,
+    pub(crate) notice: Option<Notice>,
+    pub(crate) show_settings: bool,
+    pub(crate) show_shortcuts: bool,
+    pub(crate) show_about: bool,
+    pub(crate) applied_theme: Option<Theme>,
 }
 
 impl App {
@@ -159,9 +237,15 @@ impl App {
             tasks: TaskQueue::new(Arc::clone(&waker)),
             waker,
             pending: None,
+            queries: HashMap::new(),
             project: None,
             view: View::Overview,
+            selection: None,
             selected_snapshot: None,
+            search: SearchState::default(),
+            symbols: SymbolsState::default(),
+            architecture: ArchitectureState::default(),
+            code: CodeState::default(),
             path_input: String::new(),
             picker: None,
             notice: None,
@@ -192,9 +276,74 @@ impl App {
         self.notice.as_ref()
     }
 
-    /// Returns true while a project task is running.
+    /// The current selection.
+    pub fn selection(&self) -> Option<&Selection> {
+        self.selection.as_ref()
+    }
+
+    /// Selects a view.
+    pub fn set_view(&mut self, view: View) {
+        self.view = view;
+    }
+
+    /// Returns true while any background task is running.
     pub fn busy(&self) -> bool {
-        self.pending.is_some()
+        self.pending.is_some() || self.tasks.busy()
+    }
+
+    /// Returns true while a query of `kind` is running.
+    pub(crate) fn querying(&self, kind: Query) -> bool {
+        self.queries.contains_key(&kind)
+    }
+
+    /// Runs an interactive query against the open project, superseding any
+    /// running query of the same kind.
+    pub(crate) fn run_query<F>(&mut self, kind: Query, title: impl Into<String>, work: F)
+    where
+        F: FnOnce(&Engine, &Path, &TaskContext) -> repomap_engine::Result<Job> + Send + 'static,
+    {
+        let Some(project) = &self.project else {
+            return;
+        };
+        if !project.info.indexed {
+            return;
+        }
+        if let Some(previous) = self.queries.remove(&kind) {
+            self.tasks.cancel(previous);
+        }
+        let engine = self.engine.clone();
+        let root = project.root.clone();
+        let id = self
+            .tasks
+            .spawn_quiet(title, move |context| finish(work(&engine, &root, context)));
+        self.queries.insert(kind, id);
+    }
+
+    /// Forgets everything derived from the previous snapshot.
+    fn reset_views(&mut self) {
+        for (_, id) in self.queries.drain() {
+            self.tasks.cancel(id);
+        }
+        let search_text = std::mem::take(&mut self.search.text);
+        let architecture = std::mem::take(&mut self.architecture);
+        self.search = SearchState {
+            text: search_text,
+            ..SearchState::default()
+        };
+        if !self.search.text.trim().is_empty() {
+            self.search.due = Some(std::time::Instant::now());
+        }
+        self.symbols = SymbolsState::default();
+        // Keep where the user was in the graph; reload its content.
+        self.architecture = architecture.reloaded();
+        let code_path = self.code.path.take();
+        let (line, end_line) = (self.code.line, self.code.end_line);
+        self.code = CodeState::default();
+        if let Some(path) = code_path {
+            let view = self.view;
+            self.open_code(path, line, end_line);
+            self.view = view;
+        }
     }
 
     /// Opens the project at `root` in the background.
@@ -206,8 +355,8 @@ impl App {
         let title = format!("Opening {}", display::project_name(&root));
         let id = self.tasks.spawn(title, move |context| {
             context.progress("Reading index", None);
-            finish(Project::load(&engine, &root).map(|project| Job {
-                project,
+            finish(Project::load(&engine, &root).map(|project| Job::Project {
+                project: Box::new(project),
                 message: None,
             }))
         });
@@ -258,8 +407,8 @@ impl App {
                 finish(engine.set_pinned(&root, snapshot, pin).and_then(|_| {
                     let mut project = Project::load(&engine, &root)?;
                     project.last_report = last_report;
-                    Ok(Job {
-                        project,
+                    Ok(Job::Project {
+                        project: Box::new(project),
                         message: None,
                     })
                 }))
@@ -274,7 +423,15 @@ impl App {
         }
         self.project = None;
         self.selected_snapshot = None;
+        self.selection = None;
         self.view = View::Overview;
+        for (_, id) in self.queries.drain() {
+            self.tasks.cancel(id);
+        }
+        self.search = SearchState::default();
+        self.symbols = SymbolsState::default();
+        self.architecture = ArchitectureState::default();
+        self.code = CodeState::default();
     }
 
     /// Asks for a folder with the system dialog, off the interface thread.
@@ -329,8 +486,16 @@ impl App {
             self.notice_bar(ui);
             match &self.project {
                 None => self.welcome(ui),
+                Some(project) if !project.info.indexed && self.view != View::Overview => {
+                    ui.heading(self.view.label());
+                    ui.label("Index the project first (F5) to explore it.");
+                }
                 Some(_) => match self.view {
                     View::Overview => self.overview(ui),
+                    View::Search => self.search_view(ui),
+                    View::Symbols => self.symbols_view(ui),
+                    View::Architecture => self.architecture_view(ui),
+                    View::Code => self.code_view(ui),
                     View::Snapshots => self.snapshots(ui),
                 },
             }
@@ -362,31 +527,81 @@ impl App {
 
     fn collect_results(&mut self) {
         for (id, result) in self.tasks.poll() {
-            if Some(id) != self.pending {
+            if Some(id) == self.pending {
+                self.pending = None;
+                match result {
+                    Ok(Job::Project { project, message }) => self.apply_project(*project, message),
+                    Ok(_) => {}
+                    Err(TaskState::Cancelled) => self.info("Cancelled."),
+                    Err(TaskState::Failed(message)) => self.error(message),
+                    Err(_) => {}
+                }
                 continue;
             }
-            self.pending = None;
+            let Some(kind) = self
+                .queries
+                .iter()
+                .find_map(|(kind, task)| (*task == id).then_some(*kind))
+            else {
+                continue;
+            };
+            self.queries.remove(&kind);
             match result {
-                Ok(job) => {
-                    let root = job.project.root.clone();
-                    if self
-                        .project
-                        .as_ref()
-                        .is_none_or(|project| project.root != root)
-                    {
-                        self.selected_snapshot = None;
-                        self.view = View::Overview;
-                    }
-                    self.project = Some(job.project);
-                    self.settings.remember(&root);
-                    self.settings_dirty = true;
-                    self.notice = job.message.map(|text| Notice { error: false, text });
+                Ok(Job::Search(results)) => {
+                    self.search.results = Some(results);
+                    self.search.cursor = None;
                 }
-                Err(TaskState::Cancelled) => self.info("Cancelled."),
-                Err(TaskState::Failed(message)) => self.error(message),
+                Ok(Job::Outline(outline)) => {
+                    self.symbols.tree = Some(DirTree::build(&outline));
+                    self.symbols.outline = Some(outline);
+                }
+                Ok(Job::Graph(key, model)) => {
+                    self.architecture.requested = None;
+                    self.show_graph(key, model);
+                }
+                Ok(Job::Source(file)) => {
+                    if self.code.path.as_deref() == Some(file.path.as_str()) {
+                        self.code.set(file);
+                    }
+                }
+                Ok(Job::Project { .. }) | Err(TaskState::Cancelled) => {}
+                Err(TaskState::Failed(message)) => {
+                    if kind == Query::Graph {
+                        self.architecture.requested = None;
+                    }
+                    if kind == Query::Source {
+                        self.code.path = None;
+                    }
+                    self.error(message);
+                }
                 Err(_) => {}
             }
         }
+    }
+
+    fn apply_project(&mut self, project: Project, message: Option<String>) {
+        let root = project.root.clone();
+        let latest = |project: &Project| project.info.latest_snapshot.as_ref().map(|s| s.id);
+        let same_root = self
+            .project
+            .as_ref()
+            .is_some_and(|current| current.root == root);
+        let changed = self
+            .project
+            .as_ref()
+            .is_none_or(|current| latest(current) != latest(&project));
+        if !same_root {
+            self.selected_snapshot = None;
+            self.selection = None;
+            self.view = View::Overview;
+        }
+        self.project = Some(project);
+        if !same_root || changed {
+            self.reset_views();
+        }
+        self.settings.remember(&root);
+        self.settings_dirty = true;
+        self.notice = message.map(|text| Notice { error: false, text });
     }
 
     fn collect_picker(&mut self) {
@@ -430,6 +645,9 @@ impl App {
         }
         if pressed(&HELP) {
             self.show_shortcuts = !self.show_shortcuts;
+        }
+        if self.project.is_some() && pressed(&FIND) {
+            self.focus_search();
         }
         if !typing && pressed(&CANCEL) {
             if self.tasks.busy() {
@@ -629,22 +847,165 @@ impl App {
         ui.add_space(4.0);
         ui.heading("Inspector");
         ui.separator();
+        if self.project.is_none() {
+            return;
+        }
+        egui::ScrollArea::vertical()
+            .auto_shrink(false)
+            .show(ui, |ui| {
+                if self.view == View::Snapshots && self.selected_snapshot.is_some() {
+                    self.snapshot_inspector(ui);
+                } else if self.view == View::Architecture
+                    && self.architecture.canvas.selected.is_some()
+                    && self.architecture.model.is_some()
+                {
+                    self.node_inspector(ui);
+                } else if self.selection.is_some() {
+                    self.selection_inspector(ui);
+                } else {
+                    self.project_inspector(ui);
+                }
+            });
+    }
+
+    fn project_inspector(&mut self, ui: &mut egui::Ui) {
         let Some(project) = &self.project else {
             return;
         };
-        let selected = self
+        egui::Grid::new("inspector-project")
+            .num_columns(2)
+            .show(ui, |ui| {
+                row(ui, "Project", project.name());
+                row(ui, "Root", project.root.display().to_string());
+                row(ui, "Git", yes_no(project.info.git));
+                row(ui, "Snapshots", project.info.snapshots.to_string());
+            });
+        ui.add_space(8.0);
+        ui.weak("Select a file, symbol, or graph node to see its details here.");
+    }
+
+    fn selection_inspector(&mut self, ui: &mut egui::Ui) {
+        let Some(selection) = self.selection.clone() else {
+            return;
+        };
+        egui::Grid::new("inspector-selection")
+            .num_columns(2)
+            .show(ui, |ui| {
+                row(ui, "Name", selection.label.clone());
+                row(ui, "Kind", selection.kind.clone());
+                if let Some(name) = &selection.qualified_name {
+                    row(ui, "Qualified", name.clone());
+                }
+                if let Some(path) = &selection.path {
+                    row(ui, "File", path.clone());
+                }
+                if let Some(line) = selection.line {
+                    let lines = match selection.end_line {
+                        Some(end) if end != line => format!("{line}–{end}"),
+                        _ => line.to_string(),
+                    };
+                    row(ui, "Lines", lines);
+                }
+            });
+        ui.add_space(8.0);
+        if let Some(path) = &selection.path {
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Open source").clicked() {
+                    self.open_code(path.clone(), selection.line, selection.end_line);
+                }
+                if ui.button("Show in graph").clicked() {
+                    self.reveal_in_graph(&selection);
+                }
+                if ui.button("Copy location").clicked() {
+                    let location = match selection.line {
+                        Some(line) => format!("{path}:{line}"),
+                        None => path.clone(),
+                    };
+                    ui.ctx().copy_text(location);
+                }
+            });
+        }
+    }
+
+    fn node_inspector(&mut self, ui: &mut egui::Ui) {
+        let (Some(model), Some(index)) = (
+            self.architecture.model.clone(),
+            self.architecture.canvas.selected,
+        ) else {
+            return;
+        };
+        let Some(node) = model.view.nodes.get(index) else {
+            return;
+        };
+        egui::Grid::new("inspector-node")
+            .num_columns(2)
+            .show(ui, |ui| {
+                row(ui, "Node", node.id.clone());
+                row(ui, "Kind", node.symbol_kind.unwrap_or(node.kind));
+                if node.kind != "symbol" {
+                    row(ui, "Files", node.files.to_string());
+                    row(ui, "Symbols", node.symbols.to_string());
+                }
+                if let Some(line) = node.line {
+                    row(ui, "Line", line.to_string());
+                }
+            });
+        ui.add_space(6.0);
+        let mut drill = false;
+        let mut open = None;
+        ui.horizontal_wrapped(|ui| {
+            if node.kind != "external" && ui.button("Drill in").on_hover_text("Enter").clicked() {
+                drill = true;
+            }
+            let selection = crate::views::architecture::node_selection(node);
+            if let Some(path) = selection.path.clone()
+                && ui.button("Open source").clicked()
+            {
+                open = Some((path, selection.line));
+            }
+        });
+        let (incoming, outgoing) = model.edges_of(index);
+        for (title, edges, other) in [
+            ("Used by", &incoming, true),
+            ("Depends on", &outgoing, false),
+        ] {
+            ui.add_space(8.0);
+            ui.strong(format!("{title} ({})", edges.len()));
+            for edge in edges.iter().take(30) {
+                let peer = if other { &edge.source } else { &edge.target };
+                let kinds = edge
+                    .kinds
+                    .iter()
+                    .map(|(kind, count)| format!("{} {count}", kind.to_lowercase()))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let candidates = if edge.candidates > 0 {
+                    format!(", {} candidate", edge.candidates)
+                } else {
+                    String::new()
+                };
+                ui.label(peer).on_hover_text(format!("{kinds}{candidates}"));
+            }
+            if edges.len() > 30 {
+                ui.weak(format!("and {} more", edges.len() - 30));
+            }
+        }
+        if drill {
+            self.drill(index);
+        }
+        if let Some((path, line)) = open {
+            self.open_code(path, line, None);
+        }
+    }
+
+    fn snapshot_inspector(&mut self, ui: &mut egui::Ui) {
+        let Some(project) = &self.project else {
+            return;
+        };
+        let Some(entry) = self
             .selected_snapshot
-            .filter(|_| self.view == View::Snapshots)
-            .and_then(|id| project.snapshots.iter().find(|entry| entry.id == id));
-        let Some(entry) = selected else {
-            egui::Grid::new("inspector-project")
-                .num_columns(2)
-                .show(ui, |ui| {
-                    row(ui, "Project", project.name());
-                    row(ui, "Root", project.root.display().to_string());
-                    row(ui, "Git", yes_no(project.info.git));
-                    row(ui, "Snapshots", project.info.snapshots.to_string());
-                });
+            .and_then(|id| project.snapshots.iter().find(|entry| entry.id == id))
+        else {
             return;
         };
         let now = display::now_ms();
@@ -1075,11 +1436,8 @@ pub fn shortcuts() -> Vec<(&'static str, KeyboardShortcut)> {
         ("Keyboard shortcuts", HELP),
         ("Cancel running tasks", CANCEL),
     ];
-    let views = [
-        ("Overview view", View::Overview),
-        ("Snapshots view", View::Snapshots),
-    ];
-    list.extend(views.iter().map(|(label, view)| (*label, view.shortcut())));
+    list.push(("Search", FIND));
+    list.extend(View::ALL.iter().map(|view| (view.label(), view.shortcut())));
     list
 }
 
@@ -1116,8 +1474,8 @@ fn index_job(
         report.snapshot, report.files, report.elapsed_ms
     );
     project.last_report = Some(report);
-    Ok(Job {
-        project,
+    Ok(Job::Project {
+        project: Box::new(project),
         message: Some(message),
     })
 }

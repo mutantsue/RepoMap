@@ -31,6 +31,7 @@ pub fn kinds(relations: &[Relation]) -> Vec<EdgeKind> {
 /// Converts the command-line level.
 pub fn level(level: Level) -> GraphLevel {
     match level {
+        Level::Symbol => GraphLevel::Symbol,
         Level::File => GraphLevel::File,
         Level::Module => GraphLevel::Module,
         Level::Package => GraphLevel::Package,
