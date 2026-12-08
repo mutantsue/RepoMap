@@ -41,6 +41,8 @@ pub struct SnapshotEntry {
     pub pinned: bool,
     /// Has a checkpoint.
     pub checkpoint: bool,
+    /// Analyzed on demand from Git objects rather than from the checkout.
+    pub on_demand: bool,
     /// Git commit, if any.
     pub git_commit: Option<String>,
     /// Creation time, milliseconds since the Unix epoch.
@@ -132,6 +134,27 @@ impl Engine {
         index::run(&self.dirs, root, config, IndexMode::Full, cancel, progress)
     }
 
+    /// Analyzes a past commit from Git objects and publishes it as a
+    /// snapshot that does not become the current one. The working tree is
+    /// not touched.
+    pub fn index_commit(
+        &self,
+        root: &Path,
+        revision: &str,
+        config: &Config,
+        cancel: &CancellationToken,
+        progress: &(dyn Fn(Progress) + Sync),
+    ) -> Result<IndexReport> {
+        index::run_source(
+            &self.dirs,
+            root,
+            config,
+            &index::Source::Commit(revision.to_owned()),
+            cancel,
+            progress,
+        )
+    }
+
     /// Re-analyzes what changed since the current snapshot and publishes a
     /// new one. Falls back to re-resolving everything when changes can
     /// affect module resolution globally; never re-parses unchanged files.
@@ -176,6 +199,7 @@ impl Engine {
                 parents: row.parents.iter().map(|p| p.get()).collect(),
                 pinned: row.pinned,
                 checkpoint: row.checkpoint,
+                on_demand: !row.checkout,
                 git_commit: row.git_commit_oid,
                 created_at: row.created_at,
                 label: row.label,

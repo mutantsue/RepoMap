@@ -24,7 +24,9 @@ pub mod write;
 
 pub use db::SCHEMA_VERSION;
 pub use error::{Error, Result};
-pub use history::{Members, SnapshotRow, current_snapshot, list_snapshots, members};
+pub use history::{
+    Members, SnapshotRow, commit_snapshot, current_snapshot, list_snapshots, members,
+};
 pub use lock::WriterLock;
 pub use project::{ProjectStore, Writer};
 pub use query::{SnapshotGraph, StoredEdge, StoredEntity, load_graph};

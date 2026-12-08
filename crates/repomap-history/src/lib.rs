@@ -12,6 +12,8 @@
 //!   garbage collection.
 //! - File, symbol, relationship, and flow diffs between snapshots.
 
+pub mod git;
 pub mod lineage;
 
+pub use git::{CommitInfo, GitError, GitRepo, RenameHint};
 pub use lineage::{ALGORITHM_VERSION as LINEAGE_ALGORITHM_VERSION, Item, Lineage};

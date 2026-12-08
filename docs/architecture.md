@@ -180,7 +180,7 @@ level of the involved languages, and the unresolved references it touched.
 |---|---|
 | Read-only source | Files opened with read-only options; no API in `core` writes under the project root. |
 | No code execution | No process spawning in library crates. `doctor` only inspects the environment. |
-| No network | `gix` built without transport features; networking crates banned in `deny.toml`. |
+| No network | `gix` built without network client features (enforced by `deny.toml` feature bans); networking and TLS crates banned outright. RepoMap only reads repositories. |
 | Link escape | Canonicalized targets checked against the canonical root. |
 | Secrets | Default exclude patterns; AI context runs a secret scanner before preview. |
 | Logs | `tracing` fields restricted to paths, counts, and error kinds. |

@@ -29,6 +29,7 @@ CREATE TABLE snapshots (
     parser_versions   TEXT NOT NULL DEFAULT '{}',
     resolver_versions TEXT NOT NULL DEFAULT '{}',
     has_source        INTEGER NOT NULL DEFAULT 1,
+    checkout          INTEGER NOT NULL DEFAULT 1,
     label             TEXT
 );
 CREATE INDEX snapshots_status ON snapshots (status, id);

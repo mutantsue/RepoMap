@@ -34,6 +34,9 @@ impl Report for SnapshotList {
             if s.checkpoint {
                 flags.push('C');
             }
+            if s.on_demand {
+                flags.push('D');
+            }
             let commit = s
                 .git_commit
                 .as_deref()

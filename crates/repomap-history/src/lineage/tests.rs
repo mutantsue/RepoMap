@@ -212,3 +212,26 @@ fn deterministic() {
         assert_eq!(format!("{:?}", first.links), format!("{:?}", again.links));
     }
 }
+
+#[test]
+fn git_rename_hints_link_edited_files() {
+    let old = vec![file("src/a.rs", "x"), sym("src/a.rs", "f", "1")];
+    let new = vec![file("lib/b.rs", "y"), sym("lib/b.rs", "f", "2")];
+    let hints = [RenameHint {
+        from: PathBuf::from("src/a.rs"),
+        to: PathBuf::from("lib/b.rs"),
+        similarity: 0.85,
+    }];
+    let l = map_with_hints(&old, &new, &hints);
+    let link = find(&l, Some("file:src/a.rs"), Some("file:lib/b.rs")).unwrap();
+    assert_eq!(link.relation, LineageRelation::Moved);
+    assert_eq!(link.confidence, Confidence::High);
+    assert!(link.evidence.starts_with("git rename"));
+    // The symbol follows its file.
+    let link = find(&l, Some("sym:src/a.rs#f"), Some("sym:lib/b.rs#f")).unwrap();
+    assert_eq!(link.relation, LineageRelation::Moved);
+    assert!(l.aliases.contains_key("sym:lib/b.rs#f"));
+    // Without the hint the files are unrelated.
+    let plain = map(&old, &new);
+    assert!(find(&plain, Some("file:src/a.rs"), Some("file:lib/b.rs")).is_none());
+}

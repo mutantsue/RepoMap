@@ -34,6 +34,10 @@ Changes to this model require an ADR.
 | `worktree` | HEAD OID + hash of staged, unstaged, and untracked state | Local working state of a Git project. Records which files were staged / unstaged / untracked. |
 | `local` | hash of the scanned file set | Projects without Git. |
 
+Snapshots taken from the checkout (`checkout = 1`) compete for "current";
+commits analyzed on demand (`checkout = 0`) never become current and never
+replace the search index. SHA-1 and SHA-256 repositories are supported.
+
 A snapshot also records the configuration hash, parser versions, resolver
 versions, and its completion status (`staging`, `complete`, `failed`,
 `cancelled`). Only `complete` snapshots are visible to queries.
@@ -76,6 +80,7 @@ snapshots(id, kind TEXT, git_commit_oid BLOB NULL, input_hash BLOB NOT NULL,
           generation INTEGER NOT NULL,               -- search/index generation
           config_hash BLOB, parser_versions TEXT, resolver_versions TEXT,
           has_source INTEGER NOT NULL,               -- source text available for diff?
+          checkout INTEGER NOT NULL,                 -- 1 = from the checkout, 0 = on demand
           label TEXT NULL)                           -- optional user label
 
 snapshot_parents(snapshot_id, parent_id, ordinal INTEGER,

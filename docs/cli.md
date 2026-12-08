@@ -34,14 +34,28 @@ implemented are listed in the [roadmap](roadmap.md).
 ### `index`
 
 Scans, parses (in parallel on `analysis.threads` workers), resolves, and
-publishes a snapshot whose parent is the previous current snapshot. Unchanged
-entities and edges reuse their stored versions, so re-indexing an unchanged
-project adds nothing. The report lists files, entity and edge changes
+publishes a snapshot. Inside a Git work tree the snapshot is a `git_commit`
+snapshot when the project's files match `HEAD`, and a `worktree` snapshot
+recording staged, unstaged, untracked, and deleted paths when they do not;
+without Git it is `local`. Its parents form a DAG: the snapshot of the same
+commit if one exists, otherwise the snapshots of the parent commits (both
+parents of a merge), the analyzed `HEAD` for a work tree, or the previous
+current snapshot. Unchanged entities and edges reuse their stored versions,
+so re-indexing an unchanged project adds nothing. The report lists the
+snapshot kind and commit, files, entity and edge changes
 (`+added -removed =unchanged`), resolution totals, and lineage against the
-parent (modified, renamed, moved, split, merged, ambiguous). Renamed and
-moved entities keep their ids when the match is confident. Progress goes to stderr
-only when it is a terminal. Ctrl+C (or `--timeout`) discards the run; the
-previous snapshot stays current.
+first parent (modified, renamed, moved, split, merged, ambiguous). Between
+two commits, Git's rename detection is used as lineage evidence. Renamed and
+moved entities keep their ids when the match is confident. Progress goes to
+stderr only when it is a terminal. Ctrl+C (or `--timeout`) discards the run;
+the previous snapshot stays current.
+
+`--rev <REV>` analyzes a past commit from Git objects without touching the
+working tree. Committed files go through the same exclusion, secret, size,
+and binary rules (ignore files do not apply to committed content). The
+snapshot is marked as analyzed on demand: it never becomes the current
+snapshot or replaces the search index. Entity identities carry over from
+the analyzed parent commits, or else from the current snapshot.
 
 ### `update`
 
@@ -79,8 +93,8 @@ result is marked `truncated`, and the exit code is 3.
 ### `snapshot list`
 
 Lists complete snapshots, newest first, with kind, status, parents, and flags
-(`P` pinned, `C` has a checkpoint). `--all` includes staging, failed, and
-cancelled snapshots.
+(`P` pinned, `C` has a checkpoint, `D` analyzed on demand from Git objects).
+`--all` includes staging, failed, and cancelled snapshots.
 
 ### Revisions
 

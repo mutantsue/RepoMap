@@ -1,13 +1,14 @@
 //! `repomap index`.
 
 use std::io::{self, IsTerminal, Write};
+use std::path::Path;
 use std::sync::Mutex;
 
 use anyhow::Result;
 use repomap_core::CancellationToken;
 use repomap_engine::{Engine, IndexReport, Progress};
 
-use crate::args::{GlobalArgs, PathArg};
+use crate::args::GlobalArgs;
 use crate::output::{Output, Report};
 
 impl Report for IndexReport {
@@ -17,11 +18,26 @@ impl Report for IndexReport {
             "Indexed {} files ({} parsed) in {} ms",
             self.files, self.parsed, self.elapsed_ms
         )?;
-        let parent = self
-            .parent
-            .map(|p| format!(" (parent snap:{p})"))
-            .unwrap_or_default();
-        writeln!(out, "Snapshot:   snap:{}{parent}", self.snapshot)?;
+        let mut about = vec![self.kind.as_str().to_owned()];
+        if let Some(oid) = &self.git_commit {
+            about.push(oid.chars().take(12).collect());
+        }
+        if self.worktree_changes > 0 {
+            about.push(format!("{} changed paths", self.worktree_changes));
+        }
+        if !self.parents.is_empty() {
+            let parents: Vec<String> = self.parents.iter().map(|p| format!("snap:{p}")).collect();
+            about.push(format!("parent {}", parents.join(", ")));
+        }
+        if !self.current {
+            about.push("not current".to_owned());
+        }
+        writeln!(
+            out,
+            "Snapshot:   snap:{} ({})",
+            self.snapshot,
+            about.join("; ")
+        )?;
         writeln!(
             out,
             "Entities:   +{} -{} ={}",
@@ -81,13 +97,14 @@ impl Report for IndexReport {
 /// Runs `index`.
 pub fn run(
     engine: &Engine,
-    args: &PathArg,
+    path: &Path,
+    rev: Option<&str>,
     global: &GlobalArgs,
     cancel: &CancellationToken,
     out: &mut Output,
     incremental: bool,
 ) -> Result<u8> {
-    let config = super::load_config(engine, Some(&args.path), global)?;
+    let config = super::load_config(engine, Some(path), global)?;
     let show_progress = !global.quiet && io::stderr().is_terminal();
     let last = Mutex::new(String::new());
     let progress = |p: Progress| {
@@ -107,10 +124,10 @@ pub fn run(
             *last = line;
         }
     };
-    let result = if incremental {
-        engine.update(&args.path, &config, cancel, &progress)
-    } else {
-        engine.index(&args.path, &config, cancel, &progress)
+    let result = match (incremental, rev) {
+        (true, _) => engine.update(path, &config, cancel, &progress),
+        (false, Some(rev)) => engine.index_commit(path, rev, &config, cancel, &progress),
+        (false, None) => engine.index(path, &config, cancel, &progress),
     };
     if show_progress {
         eprint!("\r\x1b[2K");

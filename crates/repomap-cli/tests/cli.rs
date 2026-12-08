@@ -242,7 +242,7 @@ fn index_publishes_snapshots_and_reuses_unchanged_versions() {
     let second = env.json(&["index", root]);
     let data = &second["data"];
     assert_eq!(data["snapshot"], 2);
-    assert_eq!(data["parent"], 1);
+    assert_eq!(data["parents"], serde_json::json!([1]));
     assert_eq!(data["entities"]["added"], 0);
     assert_eq!(data["edges"]["added"], 0);
 
@@ -337,4 +337,67 @@ fn index_never_writes_into_the_project() {
     env.json(&["index", dir.path().to_str().unwrap()]);
     let entries: Vec<_> = std::fs::read_dir(dir.path()).unwrap().collect();
     assert_eq!(entries.len(), 1);
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    let status = std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+        ])
+        .args([
+            "-c",
+            "init.defaultBranch=main",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+#[test]
+fn index_records_git_state_and_analyzes_past_commits() {
+    let env = Env::new();
+    let src = tempfile::tempdir().unwrap();
+    let root = src.path();
+    std::fs::write(root.join("a.py"), "def a():\n    return 1\n").unwrap();
+    git(root, &["init", "-q"]);
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "one"]);
+    std::fs::write(root.join("b.py"), "def b():\n    return 2\n").unwrap();
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "two"]);
+    let path = root.to_str().unwrap();
+
+    let current = env.json(&["index", path]);
+    assert_eq!(current["data"]["kind"], "git_commit");
+    assert_eq!(current["data"]["current"], true);
+
+    let past = env.json(&["index", path, "--rev", "HEAD~1"]);
+    assert_eq!(past["data"]["kind"], "git_commit");
+    assert_eq!(past["data"]["current"], false);
+    assert_eq!(past["data"]["files"], 1);
+
+    let list = env.json(&["snapshot", "list", path]);
+    let rows = list["data"]["snapshots"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["on_demand"], true);
+    assert_eq!(rows[1]["on_demand"], false);
+
+    std::fs::write(root.join("c.py"), "x = 1\n").unwrap();
+    let worktree = env.json(&["update", path]);
+    assert_eq!(worktree["data"]["kind"], "worktree");
+    assert_eq!(worktree["data"]["worktree_changes"], 1);
+
+    env.cmd()
+        .args(["index", path, "--rev", "does-not-exist"])
+        .assert()
+        .code(2);
 }

@@ -30,6 +30,8 @@ pub struct SnapshotRow {
     pub checkpoint: bool,
     /// Optional user label.
     pub label: Option<String>,
+    /// Whether the snapshot describes the checkout (not analyzed on demand).
+    pub checkout: bool,
 }
 
 /// Version ids visible in one snapshot.
@@ -56,11 +58,13 @@ impl Members {
 pub fn list_snapshots(conn: &Connection, complete_only: bool) -> Result<Vec<SnapshotRow>> {
     let sql = if complete_only {
         "SELECT s.id, s.kind, s.git_commit_oid, s.created_at, s.status, s.pinned, s.generation,
-                s.label, EXISTS (SELECT 1 FROM checkpoints c WHERE c.snapshot_id = s.id)
+                s.label, EXISTS (SELECT 1 FROM checkpoints c WHERE c.snapshot_id = s.id),
+                s.checkout
          FROM snapshots s WHERE s.status = 'complete' ORDER BY s.id DESC"
     } else {
         "SELECT s.id, s.kind, s.git_commit_oid, s.created_at, s.status, s.pinned, s.generation,
-                s.label, EXISTS (SELECT 1 FROM checkpoints c WHERE c.snapshot_id = s.id)
+                s.label, EXISTS (SELECT 1 FROM checkpoints c WHERE c.snapshot_id = s.id),
+                s.checkout
          FROM snapshots s ORDER BY s.id DESC"
     };
     let mut stmt = conn.prepare(sql)?;
@@ -75,11 +79,13 @@ pub fn list_snapshots(conn: &Connection, complete_only: bool) -> Result<Vec<Snap
             r.get::<_, i64>(6)?,
             r.get::<_, Option<String>>(7)?,
             r.get::<_, bool>(8)?,
+            r.get::<_, bool>(9)?,
         ))
     })?;
     let mut out = Vec::new();
     for row in rows {
-        let (id, kind, oid, created_at, status, pinned, generation, label, checkpoint) = row?;
+        let (id, kind, oid, created_at, status, pinned, generation, label, checkpoint, checkout) =
+            row?;
         let id = SnapshotId::new(id);
         out.push(SnapshotRow {
             id,
@@ -94,6 +100,7 @@ pub fn list_snapshots(conn: &Connection, complete_only: bool) -> Result<Vec<Snap
             parents: parents(conn, id)?,
             checkpoint,
             label,
+            checkout,
         });
     }
     Ok(out)
@@ -115,7 +122,7 @@ pub fn parents(conn: &Connection, snapshot: SnapshotId) -> Result<Vec<SnapshotId
 pub fn current_snapshot(conn: &Connection) -> Result<Option<SnapshotId>> {
     let id = conn
         .query_row(
-            "SELECT id FROM snapshots WHERE status = 'complete' ORDER BY generation DESC LIMIT 1",
+            "SELECT id FROM snapshots WHERE status = 'complete' AND checkout = 1 ORDER BY generation DESC LIMIT 1",
             [],
             |r| r.get::<_, i64>(0),
         )
@@ -194,4 +201,19 @@ pub fn members(conn: &Connection, snapshot: SnapshotId) -> Result<Members> {
         current = child;
     }
     Ok(members)
+}
+
+/// The newest complete snapshot of a Git commit, analyzed from the
+/// checkout or on demand. Worktree snapshots are not returned.
+pub fn commit_snapshot(conn: &Connection, oid: &str) -> Result<Option<SnapshotId>> {
+    let id = conn
+        .query_row(
+            "SELECT id FROM snapshots
+             WHERE status = 'complete' AND kind = 'git_commit' AND git_commit_oid = ?1
+             ORDER BY generation DESC LIMIT 1",
+            [oid],
+            |r| r.get::<_, i64>(0),
+        )
+        .optional()?;
+    Ok(id.map(SnapshotId::new))
 }

@@ -30,6 +30,8 @@ fn meta(parents: Vec<SnapshotId>) -> NewSnapshot {
         resolver_versions: "{}".into(),
         has_source: true,
         label: None,
+        checkout: true,
+        lineage_base: None,
         parents,
         worktree: Vec::new(),
     }

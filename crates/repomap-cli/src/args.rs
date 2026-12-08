@@ -78,7 +78,7 @@ pub enum Command {
     #[command(subcommand)]
     Cache(CacheCommand),
     /// Run a full analysis and publish a snapshot.
-    Index(PathArg),
+    Index(IndexArgs),
     /// Re-analyze changes since the last snapshot and publish a new one.
     Update(PathArg),
     /// Print a bounded dependency graph of the current snapshot.
@@ -152,6 +152,19 @@ pub struct PathArg {
     /// Project root directory.
     #[arg(default_value = ".")]
     pub path: PathBuf,
+}
+
+/// Arguments of `index`.
+#[derive(Debug, Args)]
+pub struct IndexArgs {
+    /// Project root directory.
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+    /// Analyze a past commit (`HEAD~3`, a branch, a tag, or a commit id)
+    /// from Git objects instead of the working tree. The snapshot does not
+    /// become the current one.
+    #[arg(long, value_name = "REV")]
+    pub rev: Option<String>,
 }
 
 /// Arguments of `scan`.

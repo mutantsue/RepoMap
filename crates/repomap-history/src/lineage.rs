@@ -4,7 +4,10 @@
 //!
 //! 1. **Same identity key** (path and qualified name): `SAME`, or
 //!    `MODIFIED` when content or fingerprints differ.
-//! 2. **Files with identical content**: one candidate is a `RENAMED` (same
+//! 2. **Git rename hints** between the two commits, when both are commits:
+//!    the file is `RENAMED` or `MOVED`, high from 80% similarity, medium
+//!    below.
+//!    Then **files with identical content**: one candidate is a `RENAMED` (same
 //!    directory) or `MOVED` file; several are `AMBIGUOUS`. A file that still
 //!    exists at its old path is never matched again, so copies are `ADDED`,
 //!    not moves.
@@ -27,6 +30,8 @@ use std::path::{Path, PathBuf};
 
 use repomap_core::{Confidence, ContentHash, EntityKind, LineageRelation, SymbolKind};
 use repomap_storage::{EntityRecord, LineageRecord, StoredEntity};
+
+use crate::git::RenameHint;
 
 /// Version of these rules; stored with every link.
 pub const ALGORITHM_VERSION: u32 = 1;
@@ -200,8 +205,14 @@ fn bodies_by_file<'a>(
 }
 
 /// Maps `old` entities to `new` ones.
-#[allow(clippy::too_many_lines)]
 pub fn map(old: &[Item], new: &[Item]) -> Lineage {
+    map_with_hints(old, new, &[])
+}
+
+/// Maps `old` entities to `new` ones, using Git's rename detection between
+/// the two commits as additional evidence for files.
+#[allow(clippy::too_many_lines)]
+pub fn map_with_hints(old: &[Item], new: &[Item], hints: &[RenameHint]) -> Lineage {
     let mut m = Mapper {
         old: old.iter().map(|i| (i.key.as_str(), i)).collect(),
         new: new.iter().map(|i| (i.key.as_str(), i)).collect(),
@@ -232,6 +243,44 @@ pub fn map(old: &[Item], new: &[Item]) -> Lineage {
             relation,
             Confidence::Exact,
             evidence.to_owned(),
+            Vec::new(),
+        );
+    }
+
+    // Git rename hints: Git saw the file move, with similar content.
+    let old_files: HashMap<&Path, &Item> = m
+        .open_old(true)
+        .into_iter()
+        .filter_map(|i| Some((i.path.as_deref()?, i)))
+        .collect();
+    let new_files: HashMap<&Path, &Item> = m
+        .open_new(true)
+        .into_iter()
+        .filter_map(|i| Some((i.path.as_deref()?, i)))
+        .collect();
+    for hint in hints {
+        let (Some(o), Some(n)) = (
+            old_files.get(hint.from.as_path()),
+            new_files.get(hint.to.as_path()),
+        ) else {
+            continue;
+        };
+        if m.matched.contains_key(o.key.as_str()) || m.taken.contains(n.key.as_str()) {
+            continue;
+        }
+        let confidence = if hint.similarity >= 0.8 {
+            Confidence::High
+        } else {
+            Confidence::Medium
+        };
+        let relation = place_relation(o.path.as_deref(), n.path.as_deref());
+        let percent = (hint.similarity * 100.0).floor();
+        m.link(
+            Some(&o.key),
+            Some(&n.key),
+            relation,
+            confidence,
+            format!("git rename ({percent}% similar)"),
             Vec::new(),
         );
     }

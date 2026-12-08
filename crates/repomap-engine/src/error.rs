@@ -26,6 +26,9 @@ pub enum Error {
     /// Error from the storage crate.
     #[error(transparent)]
     Storage(#[from] repomap_storage::Error),
+    /// Error reading the Git repository.
+    #[error(transparent)]
+    Git(#[from] repomap_history::GitError),
     /// The request itself is invalid.
     #[error("{0}")]
     Usage(String),

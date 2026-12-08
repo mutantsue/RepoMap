@@ -63,7 +63,14 @@ deny = [
   { crate = "openssl", reason = "No TLS stack is needed without network access" },
   { crate = "native-tls", reason = "No TLS stack is needed without network access" },
   { crate = "rustls", reason = "No TLS stack is needed without network access" },
-  { crate = "gix-transport", reason = "Git support must be built without network transports" },
+]
+
+# Git support is built without network transports. gix always links the
+# transport crate for its types; its client features stay off.
+features = [
+  { crate = "gix-transport", deny = ["async-client", "blocking-client", "http-client", "http-client-curl", "http-client-reqwest"] },
+  { crate = "gix-protocol", deny = ["async-client", "blocking-client"] },
+  { crate = "gix", deny = ["async-network-client", "blocking-network-client", "blocking-http-transport-curl", "blocking-http-transport-reqwest", "credentials"] },
 ]
 
 [sources]

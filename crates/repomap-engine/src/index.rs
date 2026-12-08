@@ -19,13 +19,13 @@ use repomap_core::scan::{FileEntry, Scanner};
 use repomap_core::source::SourceText;
 use repomap_core::{
     AnalysisLevel, AppDirs, CancellationToken, Config, ContentHash, Diagnostic, EntityKind,
-    Language, Resolution, SnapshotKind,
+    Language, Resolution, SnapshotId, SnapshotKind,
 };
-use repomap_history::{Item, LINEAGE_ALGORITHM_VERSION};
+use repomap_history::{CommitInfo, GitRepo, Item, LINEAGE_ALGORITHM_VERSION};
 use repomap_storage::{
     DeltaCounts, DependencyRecord, EdgeRecord, EdgeTarget, EntityRecord, FileStateRecord,
     InputKind, NewSnapshot, ProjectStore, Registry, RunKind, RunRecord, SnapshotContent,
-    WriteOptions, current_snapshot,
+    WorktreeState, WriteOptions, commit_snapshot, current_snapshot,
 };
 use serde::Serialize;
 
@@ -99,8 +99,17 @@ pub struct IndexReport {
     pub mode: IndexMode,
     /// Published snapshot id.
     pub snapshot: i64,
-    /// Parent snapshot, if any.
-    pub parent: Option<i64>,
+    /// Snapshot kind: `git_commit`, `worktree`, or `local`.
+    pub kind: SnapshotKind,
+    /// Commit of a `git_commit` or `worktree` snapshot.
+    pub git_commit: Option<String>,
+    /// Paths that differ from the commit in a `worktree` snapshot.
+    pub worktree_changes: usize,
+    /// Whether the snapshot became the current one (commits analyzed on
+    /// demand do not).
+    pub current: bool,
+    /// Parent snapshots, first parent first.
+    pub parents: Vec<i64>,
     /// Publication generation.
     pub generation: i64,
     /// Files accepted by the scanner.
@@ -183,23 +192,26 @@ fn syntax_diagnostic(parsed: &ParsedFile) -> Option<Diagnostic> {
 }
 
 fn read_and_parse(entry: FileEntry) -> FileResult {
-    let mut diagnostics = Vec::new();
     let source = match SourceText::read(&entry.abs_path) {
         Ok(source) => source,
         Err(err) => {
-            diagnostics.push(
-                Diagnostic::warning("read-failed", err.to_string()).with_path(entry.path.clone()),
-            );
+            let diagnostic =
+                Diagnostic::warning("read-failed", err.to_string()).with_path(entry.path.clone());
             return FileResult {
                 entry,
                 hash: None,
                 lines: 0,
                 parsed: None,
                 fresh: false,
-                diagnostics,
+                diagnostics: vec![diagnostic],
             };
         }
     };
+    parse_source(entry, &source)
+}
+
+fn parse_source(entry: FileEntry, source: &SourceText) -> FileResult {
+    let mut diagnostics = Vec::new();
     if source.lossy {
         diagnostics.push(
             Diagnostic::info("invalid-utf8", "invalid UTF-8 replaced for analysis")
@@ -208,7 +220,7 @@ fn read_and_parse(entry: FileEntry) -> FileResult {
     }
     let parsed = entry
         .language
-        .and_then(|language| parse_file(&entry.path, language, &source));
+        .and_then(|language| parse_file(&entry.path, language, source));
     diagnostics.extend(parsed.as_ref().and_then(syntax_diagnostic));
     FileResult {
         hash: Some(source.hash),
@@ -271,8 +283,18 @@ fn load_cached(
     Some(parsed)
 }
 
+/// What to analyze.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    /// The files on disk: a `git_commit` snapshot when the work tree is
+    /// clean, a `worktree` snapshot when it is not, `local` without Git.
+    Checkout(IndexMode),
+    /// A commit, read from Git objects. The snapshot does not become the
+    /// current one.
+    Commit(String),
+}
+
 /// Runs an index of `root` and publishes a snapshot.
-#[allow(clippy::too_many_lines)]
 pub fn run(
     dirs: &AppDirs,
     root: &Path,
@@ -281,6 +303,36 @@ pub fn run(
     cancel: &CancellationToken,
     progress: &(dyn Fn(Progress) + Sync),
 ) -> Result<IndexReport> {
+    run_source(
+        dirs,
+        root,
+        config,
+        &Source::Checkout(mode),
+        cancel,
+        progress,
+    )
+}
+
+/// The commit a snapshot describes.
+struct GitTarget {
+    commit: CommitInfo,
+    worktree: Vec<(PathBuf, WorktreeState)>,
+}
+
+/// Runs an analysis of `source` and publishes a snapshot.
+#[allow(clippy::too_many_lines)]
+pub fn run_source(
+    dirs: &AppDirs,
+    root: &Path,
+    config: &Config,
+    source: &Source,
+    cancel: &CancellationToken,
+    progress: &(dyn Fn(Progress) + Sync),
+) -> Result<IndexReport> {
+    let mode = match source {
+        Source::Checkout(mode) => *mode,
+        Source::Commit(_) => IndexMode::Full,
+    };
     let started = Instant::now();
     let started_at = repomap_storage::db::now_millis();
     let root = resolve_root(root)?;
@@ -294,6 +346,81 @@ pub fn run(
     let mut writer = store.open_writer()?;
     writer.cleanup_incomplete()?;
     let parent = current_snapshot(&writer.conn)?;
+
+    // Git state. A repository that cannot be read degrades to a `local`
+    // snapshot with a warning; only an explicit commit request needs Git.
+    let mut diagnostics: Vec<Diagnostic> = Vec::new();
+    let git = match GitRepo::discover(&root) {
+        Ok(git) => git,
+        Err(e) if matches!(source, Source::Checkout(_)) => {
+            diagnostics.push(Diagnostic::warning("git-unavailable", e.to_string()));
+            None
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let target = match (source, &git) {
+        (Source::Commit(rev), Some(git)) => Some(GitTarget {
+            commit: git.commit(rev).map_err(|e| Error::Usage(e.to_string()))?,
+            worktree: Vec::new(),
+        }),
+        (Source::Commit(_), None) => {
+            return Err(Error::Usage(format!(
+                "{} is not inside a Git work tree",
+                root.display()
+            )));
+        }
+        (Source::Checkout(_), Some(git)) => match git.head().and_then(|head| {
+            head.map(|commit| git.status().map(|worktree| GitTarget { commit, worktree }))
+                .transpose()
+        }) {
+            Ok(target) => target,
+            Err(e) => {
+                diagnostics.push(Diagnostic::warning("git-unavailable", e.to_string()));
+                None
+            }
+        },
+        (Source::Checkout(_), None) => None,
+    };
+    let kind = match &target {
+        Some(t) if t.worktree.is_empty() => SnapshotKind::GitCommit,
+        Some(_) => SnapshotKind::Worktree,
+        None => SnapshotKind::Local,
+    };
+    // Parents in the snapshot DAG: the analyzed parent commits of a commit,
+    // the analyzed `HEAD` of a work tree, or else the current snapshot.
+    let mut parents: Vec<SnapshotId> = Vec::new();
+    if let Some(t) = &target {
+        let commits: Vec<&str> = if kind == SnapshotKind::Worktree {
+            vec![t.commit.oid.as_str()]
+        } else {
+            t.commit.parents.iter().map(String::as_str).collect()
+        };
+        for oid in commits {
+            if let Some(id) = commit_snapshot(&writer.conn, oid)?
+                && !parents.contains(&id)
+            {
+                parents.push(id);
+            }
+        }
+        // The same commit analyzed before: follow the current snapshot if
+        // it is that commit, else the newest snapshot of it.
+        if matches!(source, Source::Checkout(_)) {
+            let current_commit = parent
+                .map(|p| snapshot_commit(&writer.conn, p))
+                .transpose()?
+                .flatten();
+            if current_commit.as_deref() == Some(t.commit.oid.as_str()) {
+                parents = parent.into_iter().collect();
+            } else if kind == SnapshotKind::GitCommit
+                && let Some(same) = commit_snapshot(&writer.conn, &t.commit.oid)?
+            {
+                parents = vec![same];
+            }
+        }
+    }
+    if parents.is_empty() && matches!(source, Source::Checkout(_)) {
+        parents.extend(parent);
+    }
 
     // Previous state for incremental runs.
     let mut stats = IncrementalStats::default();
@@ -323,13 +450,44 @@ pub fn run(
 
     // Scan.
     progress(Progress::Scanning);
-    let scan = Scanner::new(&root, config)?
-        .with_cancel(cancel.clone())
-        .scan();
+    let scanner = Scanner::new(&root, config)?.with_cancel(cancel.clone());
+    let mut configs: HashMap<PathBuf, String> = HashMap::new();
+    let mut blobs: Option<HashMap<PathBuf, Vec<u8>>> = None;
+    let scan = match (source, &git, &target) {
+        (Source::Commit(_), Some(git), Some(target)) => {
+            let mut report = repomap_core::scan::ScanReport {
+                root: root.clone(),
+                ..Default::default()
+            };
+            for (path, id) in git.files(&target.commit.oid)? {
+                cancel.check()?;
+                let bytes = git.blob(id)?;
+                match scanner.check_blob(&path, &bytes) {
+                    Ok(entry) => {
+                        if is_manifest(&path) {
+                            configs
+                                .insert(path.clone(), String::from_utf8_lossy(&bytes).into_owned());
+                        }
+                        blobs.get_or_insert_default().insert(path, bytes);
+                        report.files.push(entry);
+                    }
+                    Err(reason) => report
+                        .skipped
+                        .push(repomap_core::scan::Skipped { path, reason }),
+                }
+            }
+            report
+        }
+        _ => scanner.scan(),
+    };
     if scan.cancelled {
         return Err(Error::Cancelled);
     }
-    let mut diagnostics: Vec<Diagnostic> = scan.skipped.iter().map(|s| s.to_diagnostic()).collect();
+    diagnostics.extend(
+        scan.skipped
+            .iter()
+            .map(repomap_core::scan::Skipped::to_diagnostic),
+    );
 
     // Files whose metadata matches the parent reuse cached extractions.
     // Files modified close to the parent's creation are re-read, because
@@ -372,6 +530,7 @@ pub fn run(
         .build()
         .map_err(|e| Error::Usage(format!("cannot start worker threads: {e}")))?;
     let mut read: Vec<FileResult> = Vec::with_capacity(total);
+    let blob_ref = blobs.as_ref();
     std::thread::scope(|scope| {
         let (tx, rx) = mpsc::sync_channel::<FileResult>(256);
         let worker_cancel = cancel.clone();
@@ -382,7 +541,11 @@ pub fn run(
                         return;
                     }
                     // A closed channel means the coordinator gave up.
-                    let _ = tx.send(read_and_parse(entry));
+                    let result = match blob_ref.and_then(|b| b.get(&entry.path)) {
+                        Some(bytes) => parse_source(entry, &SourceText::from_bytes(bytes)),
+                        None => read_and_parse(entry),
+                    };
+                    let _ = tx.send(result);
                 });
             });
         });
@@ -504,7 +667,11 @@ pub fn run(
     }
     let parsed: Vec<ParsedFile> = results.iter().filter_map(|r| r.parsed.clone()).collect();
     let layout = Layout::discover(results.iter().map(|r| r.entry.path.as_path()), |p| {
-        std::fs::read_to_string(root.join(p)).ok()
+        if blobs.is_some() {
+            configs.get(p).cloned()
+        } else {
+            std::fs::read_to_string(root.join(p)).ok()
+        }
     });
     let carried = match (&affected, &previous) {
         (Some(_), Some((parent, ..))) => Some((
@@ -563,11 +730,25 @@ pub fn run(
     };
     let mut content = content;
     let mut lineage = BTreeMap::new();
-    if let Some(parent) = parent {
-        let old = repomap_storage::load_graph(&writer.conn, parent)?;
+    // Lineage against the first parent, or the current snapshot for a
+    // commit whose ancestors were never analyzed.
+    let lineage_base = parents.first().copied().or(parent);
+    if let Some(base) = lineage_base {
+        let old = repomap_storage::load_graph(&writer.conn, base)?;
         let old: Vec<Item> = old.entities.iter().map(Item::from).collect();
         let new: Vec<Item> = content.entities.iter().map(Item::from).collect();
-        let mapped = repomap_history::lineage::map(&old, &new);
+        // Git's rename detection applies between two commits.
+        let base_commit = snapshot_commit(&writer.conn, base)?;
+        let hints = match (&git, &target, base_commit) {
+            (Some(git), Some(t), Some(from)) if kind == SnapshotKind::GitCommit => {
+                git.renames(&from, &t.commit.oid).unwrap_or_else(|e| {
+                    diagnostics.push(Diagnostic::warning("git-unavailable", e.to_string()));
+                    Vec::new()
+                })
+            }
+            _ => Vec::new(),
+        };
+        let mapped = repomap_history::lineage::map_with_hints(&old, &new, &hints);
         for link in &mapped.links {
             *lineage
                 .entry(link.relation.as_str().to_owned())
@@ -579,17 +760,22 @@ pub fn run(
     cancel.check()?;
     let resolution = resolution_counts(&content);
 
+    let git_commit = target.as_ref().map(|t| t.commit.oid.clone());
+    let worktree_changes = target.as_ref().map_or(0, |t| t.worktree.len());
+    let parent_ids: Vec<i64> = parents.iter().map(|p| p.get()).collect();
     let snapshot = NewSnapshot {
-        kind: SnapshotKind::Local,
-        git_commit_oid: None,
-        input_hash: input_hash(&results),
+        kind,
+        git_commit_oid: target.as_ref().map(|t| t.commit.oid.clone()),
+        input_hash: input_hash(&results, target.as_ref()),
         config_hash: config.fingerprint(),
         parser_versions: parser_versions(&results),
         resolver_versions: resolver_versions(),
         has_source: true,
         label: None,
-        parents: parent.into_iter().collect(),
-        worktree: Vec::new(),
+        checkout: matches!(source, Source::Checkout(_)),
+        lineage_base: lineage_base.filter(|b| parents.first() != Some(b)),
+        parents,
+        worktree: target.map(|t| t.worktree).unwrap_or_default(),
     };
     let run = RunRecord {
         kind: if affected.is_some() {
@@ -640,7 +826,11 @@ pub fn run(
             IndexMode::Full
         },
         snapshot: outcome.snapshot.get(),
-        parent: parent.map(|p| p.get()),
+        kind,
+        git_commit,
+        worktree_changes,
+        current: matches!(source, Source::Checkout(_)),
+        parents: parent_ids,
         generation: outcome.generation,
         files: results.len(),
         parsed: parsed.len(),
@@ -674,8 +864,16 @@ fn resolution_counts(content: &SnapshotContent) -> ResolutionCounts {
     counts
 }
 
-fn input_hash(results: &[FileResult]) -> ContentHash {
+fn input_hash(results: &[FileResult], target: Option<&GitTarget>) -> ContentHash {
     let mut hasher = Hasher::new();
+    if let Some(t) = target {
+        hasher.part(t.commit.oid.as_bytes());
+        for (path, state) in &t.worktree {
+            hasher
+                .part(repomap_storage::paths::display_path(path).as_bytes())
+                .part(state.as_str().as_bytes());
+        }
+    }
     for result in results {
         hasher.part(repomap_storage::paths::display_path(&result.entry.path).as_bytes());
         hasher.part(result.hash.map_or([0; 32], |h| *h.as_bytes()).as_slice());
@@ -846,6 +1044,16 @@ fn records(results: &[FileResult], graph: &ResolvedGraph) -> SnapshotContent {
     content
 }
 
+/// The commit a snapshot was taken from, if any.
+fn snapshot_commit(conn: &rusqlite::Connection, snapshot: SnapshotId) -> Result<Option<String>> {
+    conn.query_row(
+        "SELECT git_commit_oid FROM snapshots WHERE id = ?1",
+        [snapshot.get()],
+        |r| r.get(0),
+    )
+    .map_err(|e| repomap_storage::Error::from(e).into())
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -898,7 +1106,7 @@ mod tests {
         // b.py and g changed; a.py, f, and the call edge are reused.
         assert_eq!(second.entities.added, 2);
         assert_eq!(second.entities.removed, 2);
-        assert_eq!(second.parent, Some(first.snapshot));
+        assert_eq!(second.parents, [first.snapshot]);
         let view = engine
             .graph(
                 src.path(),

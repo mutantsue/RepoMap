@@ -334,6 +334,43 @@ impl Scanner {
         report
     }
 
+    /// Applies the scan rules to a file that is not read from the file
+    /// system, such as a blob of a past Git commit. `rel` is relative to the
+    /// root. Ignore files do not apply: committed files are analyzed unless
+    /// excluded, secret, too large, or binary.
+    pub fn check_blob(
+        &self,
+        rel: &Path,
+        bytes: &[u8],
+    ) -> std::result::Result<FileEntry, SkipReason> {
+        let excluded_dir = rel
+            .ancestors()
+            .skip(1)
+            .filter(|a| !a.as_os_str().is_empty())
+            .any(|a| self.rules.exclude_dirs.is_match(a));
+        if self.rules.secrets.is_match(rel) {
+            return Err(SkipReason::Secret);
+        }
+        if excluded_dir || self.rules.exclude_files.is_match(rel) {
+            return Err(SkipReason::Excluded);
+        }
+        let size = bytes.len() as u64;
+        if size > self.max_file_size {
+            return Err(SkipReason::TooLarge);
+        }
+        if has_binary_extension(rel) || looks_binary(&bytes[..bytes.len().min(BINARY_SNIFF_BYTES)])
+        {
+            return Err(SkipReason::Binary);
+        }
+        Ok(FileEntry {
+            language: Language::from_path(rel),
+            path: rel.to_path_buf(),
+            abs_path: self.root.join(rel),
+            size,
+            modified: None,
+        })
+    }
+
     fn walk_builder(&self, pruned: Arc<Mutex<Vec<Skipped>>>) -> WalkBuilder {
         let mut builder = WalkBuilder::new(&self.root);
         builder

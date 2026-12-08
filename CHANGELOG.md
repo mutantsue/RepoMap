@@ -70,3 +70,8 @@ explicitly.
 - Symbol lineage between snapshots: renames, moves, splits, merges, and
   ambiguous matches with evidence, confidence, and candidates; confident
   renames and moves keep entity ids, and copies are never treated as moves.
+- Git integration (read-only, no network transports; SHA-1 and SHA-256):
+  commit and worktree snapshots with staged, unstaged, untracked, and deleted
+  paths, a snapshot DAG that follows commit parents and merges, Git rename
+  detection as lineage evidence, and `index --rev` to analyze past commits
+  from Git objects.

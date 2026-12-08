@@ -112,7 +112,7 @@ impl Writer {
         cancel: &CancellationToken,
     ) -> Result<PublishOutcome> {
         validate(content)?;
-        for parent in &snapshot.parents {
+        for parent in snapshot.parents.iter().chain(&snapshot.lineage_base) {
             let status: Option<String> = self
                 .conn
                 .query_row(
@@ -133,8 +133,8 @@ impl Writer {
             tx.execute(
                 "INSERT INTO snapshots (kind, git_commit_oid, input_hash, created_at, status,
                                         generation, config_hash, parser_versions,
-                                        resolver_versions, has_source, label)
-                 VALUES (?1, ?2, ?3, ?4, 'staging', 0, ?5, ?6, ?7, ?8, ?9)",
+                                        resolver_versions, has_source, label, checkout)
+                 VALUES (?1, ?2, ?3, ?4, 'staging', 0, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     snapshot.kind.as_str(),
                     snapshot.git_commit_oid,
@@ -145,6 +145,7 @@ impl Writer {
                     snapshot.resolver_versions,
                     snapshot.has_source,
                     snapshot.label,
+                    snapshot.checkout,
                 ],
             )?;
             let id = tx.last_insert_rowid();
@@ -384,6 +385,10 @@ fn write_staged(
         .collect::<Result<_>>()?;
     let mut known_entities: HashMap<String, ParentVersion> = HashMap::new();
     let mut known_edges: HashMap<i64, (i64, [u8; 32])> = HashMap::new();
+    let lineage_base = snapshot.lineage_base.or(snapshot.parents.first().copied());
+    if let Some(base) = lineage_base.filter(|b| !snapshot.parents.contains(b)) {
+        known_entities.extend(parent_entities(tx, &history::members(tx, base)?)?);
+    }
     // Later parents first so the first parent wins on conflicts.
     for members in parent_members.iter().rev() {
         known_entities.extend(parent_entities(tx, members)?);
@@ -614,8 +619,8 @@ fn write_staged(
         }
     }
 
-    // Lineage against the first parent.
-    if let Some(parent) = snapshot.parents.first() {
+    // Lineage against the base (normally the first parent).
+    if let Some(parent) = lineage_base {
         let mut insert = tx.prepare_cached(
             "INSERT INTO lineage_links (from_version_id, to_version_id, from_snapshot_id,
                                         to_snapshot_id, relation, confidence, algorithm_version,
@@ -762,7 +767,9 @@ fn write_staged(
         "UPDATE snapshots SET status = 'complete', generation = ?2 WHERE id = ?1",
         params![snapshot_id, generation],
     )?;
-    rebuild_search(tx, snapshot_id, generation, &members)?;
+    if snapshot.checkout {
+        rebuild_search(tx, snapshot_id, generation, &members)?;
+    }
 
     Ok(PublishOutcome {
         snapshot: SnapshotId::new(snapshot_id),

@@ -212,8 +212,17 @@ pub struct NewSnapshot {
     pub has_source: bool,
     /// Optional user label.
     pub label: Option<String>,
+    /// Whether the snapshot describes the project's checkout. Commits
+    /// analyzed on demand do not; they never become the current snapshot
+    /// or replace the search index.
+    pub checkout: bool,
     /// Parent snapshots, first parent first.
     pub parents: Vec<repomap_core::SnapshotId>,
+    /// Snapshot that entity identities and lineage are taken from when it
+    /// is not the first parent, such as the current snapshot for a commit
+    /// analyzed on demand whose ancestors were never analyzed. `None` uses
+    /// the first parent.
+    pub lineage_base: Option<repomap_core::SnapshotId>,
     /// Working-tree states for `worktree` snapshots.
     pub worktree: Vec<(PathBuf, WorktreeState)>,
 }
