@@ -139,3 +139,7 @@ explicitly.
   tables as Markdown, CSV, and JSON (`export`); SVG and PNG graph export in
   the desktop app; open a file or symbol in the external editor at its line
   (`open`, `Ctrl+E`, `[editor]` configuration).
+- Go, Java, C#, C, and C++ analysis at L3: extractors with code metrics, Go
+  packages through `go.mod`, Java packages and static imports, C# namespaces,
+  `using` aliases, and partial types, C/C++ include paths with header and
+  source pairing, and C++ namespaces and out-of-class member definitions.

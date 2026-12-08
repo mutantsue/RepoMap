@@ -1,0 +1,22 @@
+---
+source: crates/repomap-analysis/src/resolve/tests.rs
+expression: render(&graph)
+---
+CALLS src/com/app/auth/AuthService.java#com.app.auth.AuthService.check -> src/com/app/auth/AuthService.java#com.app.auth.AuthService.audit [resolved high] member of `com.app.auth.AuthService`
+CALLS src/com/app/auth/AuthService.java#com.app.auth.AuthService.login -> src/com/app/auth/AuthService.java#com.app.auth.AuthService.check [resolved high] member of `com.app.auth.AuthService`
+CALLS src/com/app/auth/AuthService.java#com.app.auth.AuthService.login -> src/com/app/store/Store.java#com.app.store.Store.find [candidates medium n=1] only declaration named `find`
+CALLS src/com/app/auth/AuthService.java#com.app.auth.AuthService.login -> src/com/app/util/Strings.java#com.app.util.Strings.upper [resolved high] `com.app.util.Strings.upper` in package com.app.util
+CALLS src/com/app/auth/AuthService.java#com.app.auth.AuthService.store -> src/com/app/store/Store.java#com.app.store.Store.open [resolved high] `com.app.store.Store` in package com.app.store
+CALLS src/com/app/store/Store.java#com.app.store.Store.find -> src/com/app/store/Users.java#com.app.store.Users.load [resolved high] `com.app.store.Users` in package com.app.store
+CALLS src/com/app/store/Store.java#com.app.store.Store.open -> src/com/app/store/Store.java#com.app.store.Store [resolved exact] declared in this file
+REFERENCES src/com/app/auth/AuthService.java#com.app.auth.AuthService.login -> src/com/app/store/User.java#com.app.store.User [resolved medium] glob import
+REFERENCES src/com/app/auth/AuthService.java#com.app.auth.AuthService.store -> src/com/app/store/Store.java#com.app.store.Store [resolved high] `com.app.store.Store` in package com.app.store
+REFERENCES src/com/app/store/Store.java#com.app.store.Store.find -> src/com/app/store/User.java#com.app.store.User [resolved high] `com.app.store.User` in package com.app.store
+REFERENCES src/com/app/store/Store.java#com.app.store.Store.open -> src/com/app/store/Store.java#com.app.store.Store [resolved exact] declared in this file
+REFERENCES src/com/app/store/Users.java#com.app.store.Users.load -> src/com/app/store/User.java#com.app.store.User [resolved high] `com.app.store.User` in package com.app.store
+IMPORTS src/com/app/auth/AuthService.java -> src/com/app/store/Store.java [resolved exact] declares the imported name
+IMPORTS src/com/app/auth/AuthService.java -> src/com/app/store/User.java [resolved exact] package com.app.store
+IMPORTS src/com/app/auth/AuthService.java -> src/com/app/store/Users.java [resolved exact] package com.app.store
+IMPORTS src/com/app/auth/AuthService.java -> src/com/app/util/Strings.java [resolved exact] declares the imported name
+IMPORTS src/com/app/auth/AuthService.java -> external:java.util [external high] outside the project
+INHERITS src/com/app/auth/AuthService.java#com.app.auth.AuthService -> src/com/app/auth/BaseService.java#com.app.auth.BaseService [resolved high] `com.app.auth.BaseService` in package com.app.auth

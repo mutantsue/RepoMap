@@ -53,7 +53,7 @@ code modification, being an IDE, or presenting static analysis as runtime tracin
 | Repository scan (gitignore, `.repomapignore`, binary/secret exclusion) | `scan` | — | available |
 | Project status, environment check, cache removal | `info`, `doctor`, `cache clear` | Overview | available |
 | Desktop shell: open folder, recent projects, background tasks with progress and cancel, light/dark, scaling, keyboard navigation | — | all views | available |
-| Symbol and dependency index (Rust, Python, JavaScript, TypeScript) | `index`, `graph` | Symbols, Architecture, Code | available |
+| Symbol and dependency index (Rust, Python, JavaScript, TypeScript, Go, Java, C#, C, C++) | `index`, `graph` | Symbols, Architecture, Code | available |
 | Hierarchical architecture graph (package → module → file → symbol), lazy, capped, filterable | `graph --level` | Architecture | available |
 | Snapshot DAG: Git commits (incl. merges), worktree state, local snapshots, past commits on demand | `index [--rev]`, `snapshot list` | History | available |
 | Retention: pinning, age/count/size limits, reconstructible garbage collection | `snapshot pin\|unpin\|gc` | History (pinning) | available |
@@ -86,10 +86,10 @@ Tree-sitter alone does not guarantee L4/L5. Targets for the first releases:
 
 | Language | Priority | Target level | Status |
 |---|---|---|---|
-| Rust | P0 | L3 (limited call resolution) | in progress (L2) |
-| Python | P0 | L3 (limited call resolution) | in progress (L2) |
-| JavaScript / TypeScript | P0 | L3 (statically resolvable calls) | in progress (L2) |
-| Go, Java, C#, C, C++ | P1 | L2–L3 | planned |
+| Rust | P0 | L3 (limited call resolution) | available (L3) |
+| Python | P0 | L3 (limited call resolution) | available (L3) |
+| JavaScript / TypeScript | P0 | L3 (statically resolvable calls) | available (L3) |
+| Go, Java, C#, C, C++ | P1 | L2–L3 | available (L3) |
 | Kotlin, Swift, PHP, Ruby, SQL | P2 | L2 | roadmap |
 
 See [docs/language-support.md](docs/language-support.md) for the detailed matrix.

@@ -1,7 +1,11 @@
 //! Language registry: which extractor handles which language.
 
+pub mod cfamily;
 mod common;
+pub mod csharp;
 pub mod ecmascript;
+pub mod go;
+pub mod java;
 pub mod python;
 pub mod rust;
 
@@ -13,6 +17,11 @@ static RUST: rust::RustExtractor = rust::RustExtractor;
 static PYTHON: python::PythonExtractor = python::PythonExtractor;
 static JAVASCRIPT: ecmascript::EcmaExtractor = ecmascript::EcmaExtractor::JAVASCRIPT;
 static TYPESCRIPT: ecmascript::EcmaExtractor = ecmascript::EcmaExtractor::TYPESCRIPT;
+static GO: go::GoExtractor = go::GoExtractor;
+static JAVA: java::JavaExtractor = java::JavaExtractor;
+static CSHARP: csharp::CSharpExtractor = csharp::CSharpExtractor;
+static C: cfamily::CFamilyExtractor = cfamily::CFamilyExtractor::C;
+static CPP: cfamily::CFamilyExtractor = cfamily::CFamilyExtractor::CPP;
 
 /// Returns the extractor for a language, if this build has one.
 pub fn extractor(language: Language) -> Option<&'static dyn Extractor> {
@@ -21,14 +30,20 @@ pub fn extractor(language: Language) -> Option<&'static dyn Extractor> {
         Language::Python => Some(&PYTHON),
         Language::JavaScript => Some(&JAVASCRIPT),
         Language::TypeScript => Some(&TYPESCRIPT),
+        Language::Go => Some(&GO),
+        Language::Java => Some(&JAVA),
+        Language::CSharp => Some(&CSHARP),
+        Language::C => Some(&C),
+        Language::Cpp => Some(&CPP),
         _ => None,
     }
 }
 
-/// Highest analysis level this build reaches for a language.
+/// Highest analysis level this build reaches for a language: every
+/// language with an extractor also has module resolution (L3).
 pub fn available_level(language: Language) -> AnalysisLevel {
     if extractor(language).is_some() {
-        AnalysisLevel::Syntax
+        AnalysisLevel::Module
     } else {
         AnalysisLevel::File
     }

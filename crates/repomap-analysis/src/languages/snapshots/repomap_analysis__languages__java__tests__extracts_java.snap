@@ -1,0 +1,41 @@
+---
+source: crates/repomap-analysis/src/languages/java.rs
+expression: summary(&file)
+---
+decl module com.app.auth L1 pub
+decl class com.app.auth.AuthService L8-L29 pub
+decl constant com.app.auth.AuthService.MAX L10
+decl field com.app.auth.AuthService.store L11
+decl method com.app.auth.AuthService.AuthService L13 pub
+decl method com.app.auth.AuthService.login L15-L22 pub
+decl method com.app.auth.AuthService.check L24
+decl enum com.app.auth.AuthService.Mode L26
+decl variant com.app.auth.AuthService.Mode.A L26 pub
+decl variant com.app.auth.AuthService.Mode.B L26 pub
+decl interface com.app.auth.AuthService.Hook L27
+decl method com.app.auth.AuthService.Hook.run L27 pub
+decl class com.app.auth.AuthService.Pair L28
+decl field com.app.auth.AuthService.Pair.left L28 pub
+decl field com.app.auth.AuthService.Pair.right L28 pub
+import Named java.util [List]
+import Named com.app.store [Store]
+import Glob com.app.util []
+import Named com.app.util.Strings [upper]
+ref TypeUse Service from com.app.auth.AuthService L8
+ref Inherit Base from com.app.auth.AuthService L9
+ref Implement Finder from com.app.auth.AuthService L9
+ref Implement Closeable from com.app.auth.AuthService L9
+ref TypeUse Store from com.app.auth.AuthService.store L11
+ref TypeUse Store from com.app.auth.AuthService.AuthService L13
+ref TypeUse User from com.app.auth.AuthService.login L16
+ref TypeUse AuthException from com.app.auth.AuthService.login L16
+ref Call AuthException from com.app.auth.AuthService.login L17
+ref Call check from com.app.auth.AuthService.login L18 recv=this
+ref Call upper from com.app.auth.AuthService.login L18
+ref TypeUse List from com.app.auth.AuthService.login L19
+ref TypeUse User from com.app.auth.AuthService.login L19
+ref Call Users::all from com.app.auth.AuthService.login L19 recv=Users
+ref Call audit from com.app.auth.AuthService.login L20
+ref Call store::find from com.app.auth.AuthService.login L21 recv=store
+ref TypeUse Mode from com.app.auth.AuthService.Hook.run L27
+ref TypeUse Store from com.app.auth.AuthService.Pair.left L28

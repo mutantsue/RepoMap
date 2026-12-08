@@ -1,0 +1,33 @@
+---
+source: crates/repomap-analysis/src/languages/cfamily.rs
+expression: summary(&file)
+---
+decl macro AUTH_HPP L2 pub
+decl module app L5-L26 pub
+decl module app::auth L6-L25 pub
+decl class app::auth::Service L7-L15 pub
+decl method app::auth::Service::Service L9 pub
+decl method app::auth::Service::check L11 pub
+decl field app::auth::Service::store_ L13
+decl method app::auth::Service::hidden L14
+decl method app::auth::Service::login L16-L20 pub
+decl function app::auth::identity L21 pub
+decl struct app::auth::Pair L22 pub
+decl field app::auth::Pair::a L22 pub
+decl type_alias app::auth::Id L23 pub
+decl function app::auth::internal L24
+import Glob store.hpp []
+import Glob <vector> []
+import Glob namespace app []
+import Named namespace app::auth [Service]
+ref Inherit Base from app::auth::Service L7
+ref Inherit Mixin from app::auth::Service L7
+ref TypeUse Store from app::auth::Service::Service L9
+ref Call login from app::auth::Service::check L11 recv=this
+ref TypeUse Store from app::auth::Service::store_ L13
+ref Call find from app::auth::Service::login L17 recv=store_
+ref Call Result from app::auth::Service::login L18
+ref Call util::parse from app::auth::Service::login L19
+ref Call std::stoi from app::auth::Service::login L19
+ref TypeUse T from app::auth::identity L21
+ref TypeUse T from app::auth::identity L21

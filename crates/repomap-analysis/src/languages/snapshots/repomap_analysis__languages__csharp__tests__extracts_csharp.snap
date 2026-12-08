@@ -1,0 +1,44 @@
+---
+source: crates/repomap-analysis/src/languages/csharp.rs
+expression: summary(&file)
+---
+decl module App.Auth L6-L33 pub
+decl class App.Auth.AuthService L8-L26 pub
+decl constant App.Auth.AuthService.Max L11
+decl field App.Auth.AuthService.Name L12 pub
+decl field App.Auth.AuthService.store L13
+decl method App.Auth.AuthService.AuthService L15 pub
+decl method App.Auth.AuthService.Login L17-L23 pub
+decl method App.Auth.AuthService.Check L25
+decl interface App.Auth.IFinder L28 pub
+decl method App.Auth.IFinder.Find L28 pub
+decl struct App.Auth.Point L29 pub
+decl field App.Auth.Point.X L29
+decl enum App.Auth.Mode L30 pub
+decl variant App.Auth.Mode.A L30 pub
+decl variant App.Auth.Mode.B L30 pub
+decl class App.Auth.Pair L31 pub
+decl field App.Auth.Pair.Left L31 pub
+decl field App.Auth.Pair.Right L31 pub
+decl type_alias App.Auth.Hook L32 pub
+import Glob System []
+import Glob App.Store []
+import Glob App.Util.Strings []
+import Named App.Store [Db]
+ref TypeUse Serializable from App.Auth.AuthService L8
+ref Inherit BaseService from App.Auth.AuthService L9
+ref Implement IFinder from App.Auth.AuthService L9
+ref TypeUse Store from App.Auth.AuthService.store L13
+ref TypeUse Store from App.Auth.AuthService.AuthService L15
+ref TypeUse User from App.Auth.AuthService.Login L17
+ref Call AuthException from App.Auth.AuthService.Login L19
+ref Call Check from App.Auth.AuthService.Login L20 recv=this
+ref Call Upper from App.Auth.AuthService.Login L20
+ref Call Users::All from App.Auth.AuthService.Login L21 recv=Users
+ref Call App::Store::Users::Find from App.Auth.AuthService.Login L22 recv=App.Store.Users
+ref Call Helper from App.Auth.AuthService.Check L25
+ref Inherit IReader from App.Auth.IFinder L28
+ref TypeUse User from App.Auth.IFinder.Find L28
+ref Implement IComparable from App.Auth.Point L29
+ref TypeUse Store from App.Auth.Pair.Left L31
+ref TypeUse Mode from App.Auth.Hook L32

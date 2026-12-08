@@ -1,8 +1,9 @@
 //! Project layout: where modules live for each language.
 //!
 //! Discovery reads only manifest files that the scanner already accepted
-//! (`Cargo.toml`, `tsconfig.json`, `jsconfig.json`) through a caller-supplied
-//! reader, so the resolver itself never touches the file system.
+//! (`Cargo.toml`, `tsconfig.json`, `jsconfig.json`, `go.mod`) through a
+//! caller-supplied reader, so the resolver itself never touches the file
+//! system.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Component, Path, PathBuf};
@@ -28,6 +29,15 @@ pub struct TsPaths {
     pub paths: Vec<(String, Vec<String>)>,
 }
 
+/// A Go module: its import path from `go.mod` and its directory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GoModule {
+    /// Module path, e.g. `example.com/app`.
+    pub path: String,
+    /// Directory holding `go.mod`, relative to the project root.
+    pub dir: PathBuf,
+}
+
 /// Language layout facts for one project.
 #[derive(Debug, Clone, Default)]
 pub struct Layout {
@@ -37,6 +47,12 @@ pub struct Layout {
     pub python_roots: Vec<PathBuf>,
     /// TypeScript/JavaScript path configuration.
     pub ts: Option<TsPaths>,
+    /// Go modules, longest module path first.
+    pub go_modules: Vec<GoModule>,
+    /// Directories searched for C and C++ includes after the including
+    /// file's own directory: the project root, then every `include` or `inc`
+    /// directory, shortest first.
+    pub include_roots: Vec<PathBuf>,
     /// Every file in the project, for module probing.
     pub files: HashSet<PathBuf>,
 }
@@ -64,6 +80,8 @@ impl Layout {
             .map(Path::new)
             .filter(|p| layout.files.contains(*p))
             .find_map(|p| read(p).and_then(|text| parse_ts_config(p, &text)));
+        layout.go_modules = discover_go_modules(&layout.files, &read);
+        layout.include_roots = discover_include_roots(&layout.files);
         layout
     }
 
@@ -72,7 +90,10 @@ impl Layout {
         let mut inputs: Vec<PathBuf> = self
             .files
             .iter()
-            .filter(|p| p.file_name().is_some_and(|n| n == "Cargo.toml"))
+            .filter(|p| {
+                p.file_name()
+                    .is_some_and(|n| n == "Cargo.toml" || n == "go.mod")
+            })
             .cloned()
             .collect();
         if let Some(ts) = &self.ts {
@@ -209,6 +230,59 @@ impl Layout {
     }
 }
 
+impl Layout {
+    /// Resolves a Go import path to a project directory, if it lies inside
+    /// one of the project's modules.
+    pub fn resolve_go(&self, import: &str) -> GoResolution {
+        for module in &self.go_modules {
+            let rest = if import == module.path {
+                Some("")
+            } else {
+                import
+                    .strip_prefix(module.path.as_str())
+                    .and_then(|r| r.strip_prefix('/'))
+            };
+            if let Some(rest) = rest {
+                return match normalize(&module.dir.join(rest)) {
+                    Some(dir) => GoResolution::Dir(dir, module_manifest(&module.dir)),
+                    None => GoResolution::Missing,
+                };
+            }
+        }
+        GoResolution::External
+    }
+
+    /// Resolves a C or C++ include to a project file: `"file"` is looked up
+    /// next to the including file first, `<file>` only in the include roots.
+    pub fn resolve_include(&self, importer: &Path, spec: &str) -> Option<PathBuf> {
+        let (name, system) = match spec.strip_prefix('<').and_then(|s| s.strip_suffix('>')) {
+            Some(name) => (name, true),
+            None => (spec, false),
+        };
+        let local = (!system).then(|| importer.parent().unwrap_or_else(|| Path::new("")));
+        local
+            .into_iter()
+            .chain(self.include_roots.iter().map(PathBuf::as_path))
+            .filter_map(|dir| normalize(&dir.join(name)))
+            .find(|candidate| self.files.contains(candidate))
+    }
+}
+
+fn module_manifest(dir: &Path) -> PathBuf {
+    dir.join("go.mod")
+}
+
+/// Outcome of resolving a Go import path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GoResolution {
+    /// A directory inside a project module, and that module's `go.mod`.
+    Dir(PathBuf, PathBuf),
+    /// Inside a project module but outside the project tree.
+    Missing,
+    /// Another module or the standard library.
+    External,
+}
+
 /// Outcome of resolving a JavaScript/TypeScript module specifier.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum JsResolution {
@@ -270,6 +344,62 @@ fn discover_rust_crates(
         .map(|(src_dir, name)| RustCrate { name, src_dir })
         .collect();
     out.sort_by_key(|c| std::cmp::Reverse(c.src_dir.components().count()));
+    out
+}
+
+fn discover_go_modules(
+    files: &HashSet<PathBuf>,
+    read: &impl Fn(&Path) -> Option<String>,
+) -> Vec<GoModule> {
+    let mut modules: Vec<GoModule> = files
+        .iter()
+        .filter(|p| p.file_name().is_some_and(|n| n == "go.mod"))
+        .filter_map(|manifest| {
+            let text = read(manifest)?;
+            let path = text.lines().find_map(|line| {
+                let line = line.split("//").next().unwrap_or_default().trim();
+                let rest = line.strip_prefix("module")?;
+                rest.starts_with(char::is_whitespace)
+                    .then(|| rest.trim().trim_matches('"').to_owned())
+                    .filter(|p| !p.is_empty())
+            })?;
+            Some(GoModule {
+                path,
+                dir: manifest
+                    .parent()
+                    .unwrap_or_else(|| Path::new(""))
+                    .to_path_buf(),
+            })
+        })
+        .collect();
+    modules.sort_by(|a, b| {
+        b.path
+            .len()
+            .cmp(&a.path.len())
+            .then_with(|| a.path.cmp(&b.path))
+    });
+    modules
+}
+
+fn discover_include_roots(files: &HashSet<PathBuf>) -> Vec<PathBuf> {
+    let mut roots: HashSet<PathBuf> = HashSet::new();
+    for file in files {
+        let mut prefix = PathBuf::new();
+        for component in file.parent().into_iter().flat_map(Path::iter) {
+            prefix.push(component);
+            if component == "include" || component == "inc" {
+                roots.insert(prefix.clone());
+            }
+        }
+    }
+    let mut out: Vec<PathBuf> = roots.into_iter().collect();
+    out.sort_by(|a, b| {
+        a.components()
+            .count()
+            .cmp(&b.components().count())
+            .then_with(|| a.cmp(b))
+    });
+    out.insert(0, PathBuf::new());
     out
 }
 
@@ -561,6 +691,72 @@ mod tests {
         );
         assert_eq!(r("@app/none"), JsResolution::Missing);
         assert_eq!(l.config_inputs(), vec![PathBuf::from("tsconfig.json")]);
+    }
+
+    #[test]
+    fn go_imports_resolve_inside_project_modules() {
+        let l = layout(
+            &[
+                "go.mod",
+                "auth/auth.go",
+                "tools/go.mod",
+                "tools/gen/main.go",
+            ],
+            &[
+                (
+                    "go.mod",
+                    "// app\nmodule example.com/app // root\n\ngo 1.22\n",
+                ),
+                ("tools/go.mod", "module \"example.com/app/tools\"\n"),
+            ],
+        );
+        assert_eq!(
+            l.resolve_go("example.com/app/auth"),
+            GoResolution::Dir(PathBuf::from("auth"), PathBuf::from("go.mod"))
+        );
+        assert_eq!(
+            l.resolve_go("example.com/app/tools/gen"),
+            GoResolution::Dir(PathBuf::from("tools/gen"), PathBuf::from("tools/go.mod"))
+        );
+        assert_eq!(l.resolve_go("fmt"), GoResolution::External);
+        assert_eq!(
+            l.resolve_go("example.com/application"),
+            GoResolution::External
+        );
+        assert!(l.config_inputs().contains(&PathBuf::from("tools/go.mod")));
+    }
+
+    #[test]
+    fn includes_search_the_including_directory_then_include_roots() {
+        let l = layout(
+            &[
+                "src/main.c",
+                "src/util.h",
+                "include/app/store.h",
+                "lib/include/lib.h",
+                "util.h",
+            ],
+            &[],
+        );
+        let main = Path::new("src/main.c");
+        assert_eq!(
+            l.resolve_include(main, "util.h"),
+            Some(PathBuf::from("src/util.h"))
+        );
+        assert_eq!(
+            l.resolve_include(main, "<util.h>"),
+            Some(PathBuf::from("util.h"))
+        );
+        assert_eq!(
+            l.resolve_include(main, "app/store.h"),
+            Some(PathBuf::from("include/app/store.h"))
+        );
+        assert_eq!(
+            l.resolve_include(main, "<lib.h>"),
+            Some(PathBuf::from("lib/include/lib.h"))
+        );
+        assert_eq!(l.resolve_include(main, "<stdio.h>"), None);
+        assert_eq!(l.resolve_include(main, "../../etc/passwd"), None);
     }
 
     #[test]

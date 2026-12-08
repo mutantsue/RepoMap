@@ -33,7 +33,7 @@ use crate::error::{Error, Result};
 use crate::project::resolve_root;
 
 /// Version of the resolution rules; stored with each snapshot.
-pub const RESOLVER_VERSION: u32 = 1;
+pub const RESOLVER_VERSION: u32 = 2;
 
 /// Pipeline stage, reported through the progress callback.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -250,6 +250,8 @@ fn is_manifest(path: &Path) -> bool {
             | "pyproject.toml"
             | "setup.py"
             | "setup.cfg"
+            | "go.mod"
+            | "go.work"
             | "repomap.toml"
     )
 }

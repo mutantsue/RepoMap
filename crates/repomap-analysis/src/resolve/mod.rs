@@ -28,8 +28,9 @@ use std::path::{Path, PathBuf};
 use repomap_core::{Confidence, EdgeKind, Language, Resolution, Span, SymbolKind};
 use serde::Serialize;
 
-pub use layout::{JsResolution, Layout, RustCrate, TsPaths};
+pub use layout::{GoModule, GoResolution, JsResolution, Layout, RustCrate, TsPaths};
 
+use crate::languages::cfamily::NAMESPACE_PREFIX;
 use crate::model::{Import, ImportKind, ParsedFile, Reference, ReferenceKind};
 
 /// Re-export chains longer than this are reported as unresolved.
@@ -201,6 +202,15 @@ enum Module {
     Opaque(PathBuf),
     /// A Python namespace package (a directory without `__init__.py`).
     Namespace(String),
+    /// Declarations spread over several files: a Go package (keyed by its
+    /// directory) or a Java package, C# namespace, or C++ namespace (keyed
+    /// by its name). Members are looked up as `prefix` + name, so a prefix
+    /// longer than the namespace names a type inside it (`import static`).
+    Package {
+        family: u8,
+        namespace: String,
+        prefix: String,
+    },
     /// Outside the project; the separator joins member names.
     External(String, &'static str),
     /// A module specifier that names nothing in the project.
@@ -248,6 +258,8 @@ struct Resolver<'a> {
     rust_crates: HashSet<String>,
     python_modules: HashMap<String, usize>,
     python_packages: HashSet<String>,
+    /// Files of each package or namespace, keyed by language family.
+    packages: HashMap<(u8, String), Vec<usize>>,
     by_name: HashMap<&'a str, Vec<(usize, u32)>>,
     tables: Vec<Table>,
     edges: Vec<ResolvedEdge>,
@@ -255,20 +267,51 @@ struct Resolver<'a> {
 }
 
 fn separator(language: Language) -> &'static str {
-    if language == Language::Rust {
+    if matches!(language, Language::Rust | Language::C | Language::Cpp) {
         "::"
     } else {
         "."
     }
 }
 
+const C_FAMILY: u8 = 4;
+/// Extensions of C and C++ source (not header) files.
+const SOURCE_EXTENSIONS: &[&str] = &["c", "cc", "cpp", "cxx", "c++"];
+const GO: u8 = 5;
+const JAVA: u8 = 6;
+const CSHARP: u8 = 7;
+
 fn family(language: Language) -> u8 {
     match language {
         Language::JavaScript | Language::TypeScript => 1,
         Language::Python => 2,
         Language::Rust => 3,
+        Language::C | Language::Cpp => C_FAMILY,
+        Language::Go => GO,
+        Language::Java => JAVA,
+        Language::CSharp => CSHARP,
         _ => 0,
     }
+}
+
+/// Families whose namespaces span files and are declared as modules.
+fn has_namespaces(family: u8) -> bool {
+    matches!(family, C_FAMILY | JAVA | CSHARP)
+}
+
+/// Families where a bare name inside a method also finds the members of
+/// the enclosing type (an implicit `this`).
+fn implicit_this(family: u8) -> bool {
+    matches!(family, C_FAMILY | JAVA | CSHARP)
+}
+
+fn family_separator(family: u8) -> &'static str {
+    if family == C_FAMILY { "::" } else { "." }
+}
+
+/// Package key of a Go file: its directory.
+fn go_package(path: &Path) -> String {
+    display(path.parent().unwrap_or_else(|| Path::new("")))
 }
 
 fn display(path: &Path) -> String {
@@ -451,6 +494,123 @@ fn is_builtin(language: Language, name: &str) -> bool {
                 | "core"
                 | "alloc"
         ),
+        // Built-in functions and types are filtered by the Go extractor;
+        // these are predeclared identifiers that may still be referenced.
+        Language::Go => matches!(name, "error" | "any" | "comparable" | "iota"),
+        Language::Java => matches!(
+            name,
+            "String"
+                | "Object"
+                | "System"
+                | "Math"
+                | "Integer"
+                | "Long"
+                | "Double"
+                | "Boolean"
+                | "Character"
+                | "Thread"
+                | "StringBuilder"
+                | "Objects"
+                | "Arrays"
+                | "Collections"
+                | "List"
+                | "Map"
+                | "Set"
+                | "Optional"
+                | "Exception"
+                | "RuntimeException"
+                | "IllegalArgumentException"
+                | "IllegalStateException"
+                | "UnsupportedOperationException"
+                | "NullPointerException"
+        ),
+        Language::CSharp => matches!(
+            name,
+            "Console"
+                | "Math"
+                | "String"
+                | "Object"
+                | "Convert"
+                | "Guid"
+                | "DateTime"
+                | "TimeSpan"
+                | "Task"
+                | "Enumerable"
+                | "List"
+                | "Dictionary"
+                | "HashSet"
+                | "Exception"
+                | "ArgumentException"
+                | "ArgumentNullException"
+                | "InvalidOperationException"
+                | "NotImplementedException"
+                | "NotSupportedException"
+                | "nameof"
+        ),
+        Language::C | Language::Cpp => matches!(
+            name,
+            "printf"
+                | "fprintf"
+                | "sprintf"
+                | "snprintf"
+                | "vsnprintf"
+                | "puts"
+                | "fputs"
+                | "putchar"
+                | "getchar"
+                | "scanf"
+                | "sscanf"
+                | "fopen"
+                | "fclose"
+                | "fread"
+                | "fwrite"
+                | "fgets"
+                | "fflush"
+                | "fseek"
+                | "ftell"
+                | "perror"
+                | "malloc"
+                | "calloc"
+                | "realloc"
+                | "free"
+                | "memcpy"
+                | "memmove"
+                | "memset"
+                | "memcmp"
+                | "strlen"
+                | "strcmp"
+                | "strncmp"
+                | "strcpy"
+                | "strncpy"
+                | "strcat"
+                | "strchr"
+                | "strrchr"
+                | "strstr"
+                | "strdup"
+                | "atoi"
+                | "atol"
+                | "atof"
+                | "strtol"
+                | "strtoul"
+                | "strtod"
+                | "abs"
+                | "exit"
+                | "abort"
+                | "assert"
+                | "qsort"
+                | "time"
+                | "rand"
+                | "srand"
+                | "va_start"
+                | "va_end"
+                | "va_arg"
+                | "static_cast"
+                | "dynamic_cast"
+                | "reinterpret_cast"
+                | "const_cast"
+                | "offsetof"
+                | "std"
+        ),
         _ => false,
     }
 }
@@ -465,6 +625,7 @@ impl<'a> Resolver<'a> {
             rust_crates: layout.rust_crates.iter().map(|c| c.name.clone()).collect(),
             python_modules: HashMap::new(),
             python_packages: HashSet::new(),
+            packages: HashMap::new(),
             by_name: HashMap::new(),
             tables: Vec::with_capacity(files.len()),
             edges: Vec::new(),
@@ -524,9 +685,40 @@ impl<'a> Resolver<'a> {
                         table.python_module = Some(module);
                     }
                 }
+                Language::Go => {
+                    r.packages
+                        .entry((GO, go_package(&file.path)))
+                        .or_default()
+                        .push(fi);
+                }
+                language if has_namespaces(family(language)) => {
+                    let fam = family(language);
+                    let sep = separator(language);
+                    for decl in &file.declarations {
+                        if decl.kind != SymbolKind::Module {
+                            continue;
+                        }
+                        // A namespace and every enclosing one.
+                        let mut name = decl.qualified_name.as_str();
+                        loop {
+                            let files = r.packages.entry((fam, name.to_owned())).or_default();
+                            if files.last() != Some(&fi) {
+                                files.push(fi);
+                            }
+                            match name.rsplit_once(sep) {
+                                Some((head, _)) => name = head,
+                                None => break,
+                            }
+                        }
+                    }
+                }
                 _ => {}
             }
             r.tables.push(table);
+        }
+        for files in r.packages.values_mut() {
+            files.sort_unstable();
+            files.dedup();
         }
         r
     }
@@ -548,11 +740,16 @@ impl<'a> Resolver<'a> {
             }
         }
         for config in self.layout.config_inputs() {
-            if config.file_name().is_some_and(|n| n == "Cargo.toml") {
-                // Crate names come from manifests; every Rust file depends
-                // on them.
+            let language = match config.file_name().and_then(|n| n.to_str()) {
+                Some("Cargo.toml") => Language::Rust,
+                Some("go.mod") => Language::Go,
+                _ => continue,
+            };
+            {
+                // Crate names and module paths come from manifests; every
+                // file of the language depends on them.
                 for (fi, file) in self.files.iter().enumerate() {
-                    if file.language == Language::Rust {
+                    if file.language == language {
                         self.deps.push(Dependency {
                             consumer: self.file_key(fi),
                             kind: InputKind::Config,
@@ -666,7 +863,106 @@ impl<'a> Resolver<'a> {
                     JsResolution::Missing => Module::Missing(spec.to_owned()),
                 }
             }
+            Language::Go => match self.layout.resolve_go(spec) {
+                GoResolution::Dir(dir, manifest) => {
+                    self.deps.push(Dependency {
+                        consumer: self.file_key(fi),
+                        kind: InputKind::Config,
+                        key: display(&manifest),
+                    });
+                    let namespace = display(&dir);
+                    if self.packages.contains_key(&(GO, namespace.clone())) {
+                        Module::Package {
+                            family: GO,
+                            namespace,
+                            prefix: String::new(),
+                        }
+                    } else {
+                        Module::Missing(spec.to_owned())
+                    }
+                }
+                GoResolution::Missing => Module::Missing(spec.to_owned()),
+                GoResolution::External => Module::External(spec.to_owned(), "."),
+            },
+            Language::Java | Language::CSharp => self.namespace_module(family(file.language), spec),
+            Language::C | Language::Cpp => match spec.strip_prefix(NAMESPACE_PREFIX) {
+                Some(namespace) => self.namespace_module(C_FAMILY, namespace),
+                None => match self.layout.resolve_include(&file.path, spec) {
+                    Some(path) => self.module_for_file(&path),
+                    None => {
+                        let name = spec.trim_start_matches('<').trim_end_matches('>');
+                        if spec.starts_with('<') {
+                            Module::External(name.to_owned(), "::")
+                        } else {
+                            Module::Missing(name.to_owned())
+                        }
+                    }
+                },
+            },
             _ => Module::Missing(spec.to_owned()),
+        }
+    }
+
+    /// A dotted (or `::`-separated) name as a namespace, or a type inside
+    /// the longest namespace that prefixes it.
+    fn namespace_module(&self, fam: u8, spec: &str) -> Module {
+        let sep = family_separator(fam);
+        if spec.is_empty() {
+            return Module::Missing(spec.to_owned());
+        }
+        let mut namespace = spec;
+        loop {
+            if self.packages.contains_key(&(fam, namespace.to_owned())) {
+                return Module::Package {
+                    family: fam,
+                    namespace: namespace.to_owned(),
+                    prefix: spec.to_owned(),
+                };
+            }
+            match namespace.rsplit_once(sep) {
+                Some((head, _)) => namespace = head,
+                None => break,
+            }
+        }
+        let top = spec.split(sep).next().unwrap_or_default();
+        if self.packages.contains_key(&(fam, top.to_owned())) {
+            Module::Missing(spec.to_owned())
+        } else {
+            Module::External(spec.to_owned(), if fam == C_FAMILY { "::" } else { "." })
+        }
+    }
+
+    /// Files whose declarations make up a package.
+    fn package_files(&self, family: u8, namespace: &str) -> &[usize] {
+        self.packages
+            .get(&(family, namespace.to_owned()))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// Graph targets of an import of `module`: the file, or every file of a
+    /// package.
+    fn module_targets(
+        &self,
+        fi: usize,
+        module: &Module,
+    ) -> Vec<(Target, Resolution, Confidence, String)> {
+        match module {
+            Module::Package {
+                family, namespace, ..
+            } => self
+                .package_files(*family, namespace)
+                .iter()
+                .filter(|&&f| f != fi)
+                .map(|&f| {
+                    (
+                        Target::Node(self.file_key(f)),
+                        Resolution::Resolved,
+                        Confidence::Exact,
+                        format!("package {}", package_label(namespace)),
+                    )
+                })
+                .collect(),
+            other => self.module_target(other).into_iter().collect(),
         }
     }
 
@@ -858,6 +1154,20 @@ impl<'a> Resolver<'a> {
                 }
             }
             Module::Namespace(package) => self.python_module(&format!("{package}.{name}")),
+            Module::Package {
+                family,
+                namespace,
+                prefix,
+            } if namespace == prefix && has_namespaces(*family) => {
+                let child = join_prefix(namespace, name, family_separator(*family));
+                self.packages
+                    .contains_key(&(*family, child.clone()))
+                    .then(|| Module::Package {
+                        family: *family,
+                        namespace: child.clone(),
+                        prefix: child,
+                    })
+            }
             _ => None,
         }
     }
@@ -888,7 +1198,7 @@ impl<'a> Resolver<'a> {
                 Confidence::Low,
                 format!("module not found: {spec}"),
             ),
-            Module::Namespace(_) => return None,
+            Module::Namespace(_) | Module::Package { .. } => return None,
         })
     }
 
@@ -911,30 +1221,39 @@ impl<'a> Resolver<'a> {
                 key: import.module.clone(),
             });
             let local_export = matches!(&module, Module::File { file, .. } if *file == fi);
-            if !local_export
-                && let Some((target, resolution, confidence, evidence)) =
-                    self.module_target(&module)
-            {
-                if let Target::Node(node) = &target {
-                    self.deps.push(Dependency {
-                        consumer: self.file_key(fi),
-                        kind: InputKind::File,
-                        key: display(node.path()),
-                    });
+            // A named import from a package depends on the file that
+            // declares the name, not on the whole package.
+            let per_name =
+                matches!(module, Module::Package { .. }) && import.kind == ImportKind::Named;
+            if !local_export && !per_name {
+                for target in self.module_targets(fi, &module) {
+                    self.import_edge(fi, kind, target, &site);
                 }
-                self.edges.push(ResolvedEdge {
-                    kind,
-                    source: self.file_key(fi),
-                    target,
-                    resolution,
-                    confidence,
-                    evidence,
-                    candidate_count: 0,
-                    site: site.clone(),
-                });
             }
             let exported = import.reexport;
+            let c_family = family(file.language) == C_FAMILY;
             match import.kind {
+                ImportKind::Glob if c_family => {
+                    if let Module::File { file: header, .. } = &module {
+                        // Declarations in `x.h` are usually defined in a
+                        // `x.c` or `x.cpp` next to it.
+                        let paired = self.paired_sources(*header);
+                        self.tables[fi].globs.push((module, exported));
+                        for source in paired {
+                            if source != fi {
+                                self.tables[fi].globs.push((
+                                    Module::File {
+                                        file: source,
+                                        prefix: String::new(),
+                                    },
+                                    exported,
+                                ));
+                            }
+                        }
+                    } else if matches!(module, Module::Package { .. }) {
+                        self.tables[fi].globs.push((module, exported));
+                    }
+                }
                 ImportKind::Glob => self.tables[fi].globs.push((module, exported)),
                 ImportKind::ModuleDecl => {
                     self.tables[fi]
@@ -972,22 +1291,16 @@ impl<'a> Resolver<'a> {
                         let binding = if name.name == "*" {
                             Binding::Module(module.clone())
                         } else if let Some(sub) = self.submodule(&module, &name.name) {
-                            if let Some((target, resolution, confidence, evidence)) =
-                                self.module_target(&sub)
-                            {
-                                self.edges.push(ResolvedEdge {
-                                    kind,
-                                    source: self.file_key(fi),
-                                    target,
-                                    resolution,
-                                    confidence,
-                                    evidence,
-                                    candidate_count: 0,
-                                    site: site.clone(),
-                                });
+                            for target in self.module_targets(fi, &sub) {
+                                self.import_edge(fi, kind, target, &site);
                             }
                             Binding::Module(sub)
                         } else {
+                            if per_name {
+                                for target in self.member_targets(fi, &module, &name.name) {
+                                    self.import_edge(fi, kind, target, &site);
+                                }
+                            }
                             Binding::Item {
                                 module: module.clone(),
                                 name: name.name.clone(),
@@ -999,6 +1312,126 @@ impl<'a> Resolver<'a> {
                     }
                 }
             }
+        }
+    }
+
+    fn import_edge(
+        &mut self,
+        fi: usize,
+        kind: EdgeKind,
+        (target, resolution, confidence, evidence): (Target, Resolution, Confidence, String),
+        site: &Option<Site>,
+    ) {
+        if let Target::Node(node) = &target {
+            self.deps.push(Dependency {
+                consumer: self.file_key(fi),
+                kind: InputKind::File,
+                key: display(node.path()),
+            });
+        }
+        self.edges.push(ResolvedEdge {
+            kind,
+            source: self.file_key(fi),
+            target,
+            resolution,
+            confidence,
+            evidence,
+            candidate_count: 0,
+            site: site.clone(),
+        });
+    }
+
+    /// Targets of a named import from a package: the files that declare the
+    /// name.
+    fn member_targets(
+        &self,
+        fi: usize,
+        module: &Module,
+        name: &str,
+    ) -> Vec<(Target, Resolution, Confidence, String)> {
+        match self.member(module, name, 0) {
+            Found::Decls { hits, .. } => {
+                let mut files: Vec<usize> =
+                    hits.iter().map(|&(f, _)| f).filter(|&f| f != fi).collect();
+                files.sort_unstable();
+                files.dedup();
+                files
+                    .into_iter()
+                    .map(|f| {
+                        (
+                            Target::Node(self.file_key(f)),
+                            Resolution::Resolved,
+                            Confidence::Exact,
+                            "declares the imported name".to_owned(),
+                        )
+                    })
+                    .collect()
+            }
+            Found::Module(sub) => self.module_targets(fi, &sub),
+            Found::External(path, _) => vec![(
+                Target::External(path),
+                Resolution::External,
+                Confidence::High,
+                "outside the project".to_owned(),
+            )],
+            Found::Missing(reason) => {
+                let written = match module {
+                    Module::Package { family, prefix, .. } => {
+                        join_prefix(prefix, name, family_separator(*family))
+                    }
+                    _ => name.to_owned(),
+                };
+                vec![(
+                    Target::Unresolved(written),
+                    Resolution::Unresolved,
+                    Confidence::Low,
+                    reason,
+                )]
+            }
+        }
+    }
+
+    /// Source files next to a header with the same stem.
+    fn paired_sources(&self, header: usize) -> Vec<usize> {
+        let path = &self.files[header].path;
+        let is_header = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| matches!(e, "h" | "hh" | "hpp" | "hxx" | "h++"));
+        if !is_header {
+            return Vec::new();
+        }
+        let beside: Vec<usize> = SOURCE_EXTENSIONS
+            .iter()
+            .filter_map(|ext| {
+                self.by_path
+                    .get(path.with_extension(ext).as_path())
+                    .copied()
+            })
+            .collect();
+        if !beside.is_empty() {
+            return beside;
+        }
+        // `include/x.h` and `src/x.c`: the only source with that stem.
+        let stem = path.file_stem();
+        let elsewhere: Vec<usize> = self
+            .files
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| {
+                family(f.language) == C_FAMILY
+                    && f.path.file_stem() == stem
+                    && f.path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| SOURCE_EXTENSIONS.contains(&e))
+            })
+            .map(|(i, _)| i)
+            .collect();
+        if elsewhere.len() == 1 {
+            elsewhere
+        } else {
+            Vec::new()
         }
     }
 
@@ -1032,6 +1465,44 @@ impl<'a> Resolver<'a> {
                 Some(sub) => Found::Module(sub),
                 None => Found::Missing(format!("no module `{name}`")),
             },
+            Module::Package {
+                family,
+                namespace,
+                prefix,
+            } => {
+                if let Some(sub) = self.submodule(module, name) {
+                    return Found::Module(sub);
+                }
+                let qualified = join_prefix(prefix, name, family_separator(*family));
+                let mut hits = Vec::new();
+                let mut exported = true;
+                for &file in self.package_files(*family, namespace) {
+                    let Some(ids) = self.tables[file].by_qualified.get(&qualified) else {
+                        continue;
+                    };
+                    let decls = &self.files[file].declarations;
+                    for &d in ids {
+                        if decls[d as usize].kind == SymbolKind::Module {
+                            continue;
+                        }
+                        exported &= decls[d as usize].exported;
+                        hits.push((file, d));
+                    }
+                }
+                let label = package_label(namespace);
+                if hits.is_empty() {
+                    return Found::Missing(format!("no `{qualified}` in package {label}"));
+                }
+                Found::Decls {
+                    hits,
+                    confidence: if exported && depth == 0 {
+                        Confidence::High
+                    } else {
+                        Confidence::Medium
+                    },
+                    evidence: format!("`{qualified}` in package {label}"),
+                }
+            }
             Module::File { file, prefix } => {
                 let table = &self.tables[*file];
                 let path = display(&self.files[*file].path);
@@ -1154,6 +1625,105 @@ impl<'a> Resolver<'a> {
         scopes
     }
 
+    /// Qualified names of the types around `enclosing`, innermost first:
+    /// the owner of a method (also one defined outside its class, such as
+    /// `Service::login`), then enclosing classes.
+    fn enclosing_types(&self, fi: usize, enclosing: Option<u32>) -> Vec<String> {
+        let decls = &self.files[fi].declarations;
+        let sep = self.tables[fi].sep;
+        let mut owners = Vec::new();
+        let mut current = enclosing;
+        while let Some(di) = current {
+            let decl = &decls[di as usize];
+            if is_type_container(decl.kind) {
+                owners.push(decl.qualified_name.clone());
+            } else if decl.kind == SymbolKind::Method
+                && let Some((owner, _)) = decl.qualified_name.rsplit_once(sep)
+                && !owners.iter().any(|o| o == owner)
+            {
+                owners.push(owner.to_owned());
+            }
+            current = decl.parent;
+        }
+        owners
+    }
+
+    /// A member of `owner` declared in another file of its package or
+    /// namespace (Go methods in sibling files, C++ classes defined in a
+    /// header, C# partial classes).
+    fn owner_member(&self, fi: usize, owner: &str, path: &[String]) -> Option<Found> {
+        let file = &self.files[fi];
+        let fam = family(file.language);
+        let sep = self.tables[fi].sep;
+        let namespace = if fam == GO {
+            go_package(&file.path)
+        } else if has_namespaces(fam) {
+            owner.rsplit_once(sep)?.0.to_owned()
+        } else {
+            return None;
+        };
+        if !self.packages.contains_key(&(fam, namespace.clone())) {
+            return None;
+        }
+        let module = Module::Package {
+            family: fam,
+            namespace,
+            prefix: owner.to_owned(),
+        };
+        match self.member(&module, &path.join(sep), 0) {
+            Found::Decls { hits, evidence, .. } => Some(Found::Decls {
+                hits,
+                confidence: Confidence::High,
+                evidence: format!("{evidence} (member of `{owner}`)"),
+            }),
+            _ => None,
+        }
+    }
+
+    /// Packages whose names a file sees without importing them: its Go
+    /// package, or its enclosing namespaces (innermost first) and their
+    /// parents.
+    fn own_packages(&self, fi: usize, enclosing: Option<u32>) -> Vec<Module> {
+        let file = &self.files[fi];
+        let fam = family(file.language);
+        if fam == GO {
+            return vec![Module::Package {
+                family: GO,
+                namespace: go_package(&file.path),
+                prefix: String::new(),
+            }];
+        }
+        if !has_namespaces(fam) {
+            return Vec::new();
+        }
+        let decls = &file.declarations;
+        let sep = self.tables[fi].sep;
+        let mut out: Vec<Module> = Vec::new();
+        let mut current = enclosing;
+        while let Some(di) = current {
+            let decl = &decls[di as usize];
+            if decl.kind == SymbolKind::Module {
+                let mut name = decl.qualified_name.as_str();
+                loop {
+                    let module = Module::Package {
+                        family: fam,
+                        namespace: name.to_owned(),
+                        prefix: name.to_owned(),
+                    };
+                    if !out.contains(&module) {
+                        out.push(module);
+                    }
+                    match name.rsplit_once(sep) {
+                        Some((head, _)) => name = head,
+                        None => break,
+                    }
+                }
+            }
+            current = decl.parent;
+        }
+        out
+    }
+
     fn lookup(&self, fi: usize, reference: &Reference) -> Found {
         let file = &self.files[fi];
         let table = &self.tables[fi];
@@ -1178,6 +1748,9 @@ impl<'a> Resolver<'a> {
                         confidence: Confidence::High,
                         evidence: format!("member of `{owner}`"),
                     };
+                }
+                if let Some(found) = self.owner_member(fi, &owner, &path) {
+                    return found;
                 }
             }
             return Found::Missing(format!(
@@ -1212,6 +1785,25 @@ impl<'a> Resolver<'a> {
             }
         }
 
+        let fam = family(file.language);
+        // A bare name inside a method also names members of the enclosing
+        // types (Java, C#, C++).
+        if receiver.is_none() && implicit_this(fam) {
+            for owner in self.enclosing_types(fi, reference.enclosing) {
+                let qualified = join_prefix(&owner, &path.join(sep), sep);
+                if let Some(ids) = table.by_qualified.get(&qualified) {
+                    return Found::Decls {
+                        hits: ids.iter().map(|&d| (fi, d)).collect(),
+                        confidence: Confidence::High,
+                        evidence: format!("member of `{owner}`"),
+                    };
+                }
+                if let Some(found) = self.owner_member(fi, &owner, &path) {
+                    return found;
+                }
+            }
+        }
+
         // Rust paths anchored at `crate`, `self`, `super`, or a local
         // module or crate name.
         if file.language == Language::Rust && path.len() >= 2 {
@@ -1232,6 +1824,38 @@ impl<'a> Resolver<'a> {
         if let Some((binding, _)) = table.bindings.get(&path[0]) {
             let found = self.resolve_binding(binding, 0);
             return self.walk(found, &path[1..], 0);
+        }
+
+        // Names written from the top of a namespace: `App.Store.Users`,
+        // `util::parse`.
+        if has_namespaces(fam)
+            && path.len() >= 2
+            && self.packages.contains_key(&(fam, path[0].clone()))
+        {
+            let module = Module::Package {
+                family: fam,
+                namespace: path[0].clone(),
+                prefix: path[0].clone(),
+            };
+            let found = self.walk(Found::Module(module), &path[1..], 0);
+            if !matches!(found, Found::Missing(_)) {
+                return found;
+            }
+        }
+
+        // The rest of the file's own package or namespaces: other files of
+        // a Go package, the Java package, enclosing C# and C++ namespaces.
+        for module in self.own_packages(fi, reference.enclosing) {
+            if let Found::Decls { hits, evidence, .. } =
+                self.walk(self.member(&module, &path[0], 0), &path[1..], 0)
+            {
+                // Visibility does not matter inside the package itself.
+                return Found::Decls {
+                    hits,
+                    confidence: Confidence::High,
+                    evidence,
+                };
+            }
         }
 
         // Glob imports.
@@ -1256,6 +1880,9 @@ impl<'a> Resolver<'a> {
 
         if is_builtin(file.language, &path[0]) {
             return Found::External(format!("builtin:{}", path.join(sep)), sep);
+        }
+        if fam == C_FAMILY && path.len() >= 2 && path[0] == "std" {
+            return Found::External(path.join("::"), "::");
         }
         if file.language == Language::Rust && path.len() >= 2 {
             return Found::External(path.join("::"), "::");
@@ -1299,8 +1926,15 @@ impl<'a> Resolver<'a> {
                 evidence,
             } => {
                 let hits = self.filter_kind(hits, reference.kind);
+                let partial = self.partial_type(&hits);
                 let (resolution, confidence, evidence) = if hits.len() == 1 {
                     (Resolution::Resolved, confidence, evidence)
+                } else if partial {
+                    (
+                        Resolution::Resolved,
+                        confidence,
+                        format!("{evidence}; partial type in {} files", hits.len()),
+                    )
                 } else {
                     (
                         Resolution::Candidates,
@@ -1308,7 +1942,11 @@ impl<'a> Resolver<'a> {
                         format!("{evidence}; {} overloads or redefinitions", hits.len()),
                     )
                 };
-                let count = if hits.len() > 1 { hits.len() } else { 0 };
+                let count = if hits.len() > 1 && !partial {
+                    hits.len()
+                } else {
+                    0
+                };
                 for (f, d) in hits {
                     self.name_dependency(
                         &source,
@@ -1408,6 +2046,28 @@ impl<'a> Resolver<'a> {
         }
     }
 
+    /// Whether several hits are the parts of one C# partial type: the same
+    /// qualified type name declared in different files.
+    fn partial_type(&self, hits: &[(usize, u32)]) -> bool {
+        let Some(&(first_file, first)) = hits.first() else {
+            return false;
+        };
+        let first = &self.files[first_file].declarations[first as usize];
+        hits.len() > 1
+            && hits.iter().all(|&(f, d)| {
+                let decl = &self.files[f].declarations[d as usize];
+                self.files[f].language == Language::CSharp
+                    && is_type_container(decl.kind)
+                    && decl.kind == first.kind
+                    && decl.qualified_name == first.qualified_name
+            })
+            && {
+                let mut files: Vec<usize> = hits.iter().map(|&(f, _)| f).collect();
+                files.dedup();
+                files.len() == hits.len()
+            }
+    }
+
     fn filter_kind(&self, hits: Vec<(usize, u32)>, kind: ReferenceKind) -> Vec<(usize, u32)> {
         let matching: Vec<(usize, u32)> = hits
             .iter()
@@ -1425,6 +2085,10 @@ impl<'a> Resolver<'a> {
             key: format!("{scope}#{name}"),
         });
     }
+}
+
+fn package_label(namespace: &str) -> &str {
+    if namespace.is_empty() { "." } else { namespace }
 }
 
 fn join_prefix(prefix: &str, name: &str, sep: &str) -> String {

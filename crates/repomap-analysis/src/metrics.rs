@@ -128,11 +128,139 @@ const ECMASCRIPT: Rules = Rules {
     ],
 };
 
+const GO: Rules = Rules {
+    decisions: &["if_statement", "for_statement"],
+    arms: &["expression_case", "type_case", "communication_case"],
+    arm_parents: &[
+        "expression_switch_statement",
+        "type_switch_statement",
+        "select_statement",
+    ],
+    binary: &["binary_expression"],
+    logical: &["&&", "||"],
+    nesting: &[
+        "if_statement",
+        "for_statement",
+        "expression_switch_statement",
+        "type_switch_statement",
+        "select_statement",
+    ],
+    // `else if` is an `if_statement` directly inside its `if_statement`.
+    else_clause: "if_statement",
+    separate: &["function_declaration", "method_declaration"],
+};
+
+const JAVA: Rules = Rules {
+    decisions: &[
+        "if_statement",
+        "for_statement",
+        "enhanced_for_statement",
+        "while_statement",
+        "do_statement",
+        "catch_clause",
+        "ternary_expression",
+    ],
+    arms: &["switch_block_statement_group", "switch_rule"],
+    arm_parents: &["switch_block"],
+    binary: &["binary_expression"],
+    logical: &["&&", "||"],
+    nesting: &[
+        "if_statement",
+        "for_statement",
+        "enhanced_for_statement",
+        "while_statement",
+        "do_statement",
+        "switch_expression",
+        "try_statement",
+        "try_with_resources_statement",
+    ],
+    else_clause: "if_statement",
+    separate: &[
+        "class_declaration",
+        "interface_declaration",
+        "enum_declaration",
+        "record_declaration",
+        "method_declaration",
+        "constructor_declaration",
+    ],
+};
+
+const CSHARP: Rules = Rules {
+    decisions: &[
+        "if_statement",
+        "for_statement",
+        "foreach_statement",
+        "while_statement",
+        "do_statement",
+        "catch_clause",
+        "conditional_expression",
+    ],
+    arms: &["switch_section", "switch_expression_arm"],
+    arm_parents: &["switch_body", "switch_expression"],
+    binary: &["binary_expression"],
+    logical: &["&&", "||", "??"],
+    nesting: &[
+        "if_statement",
+        "for_statement",
+        "foreach_statement",
+        "while_statement",
+        "do_statement",
+        "switch_statement",
+        "switch_expression",
+        "try_statement",
+    ],
+    else_clause: "if_statement",
+    separate: &[
+        "class_declaration",
+        "struct_declaration",
+        "interface_declaration",
+        "record_declaration",
+        "method_declaration",
+        "constructor_declaration",
+    ],
+};
+
+const CFAMILY: Rules = Rules {
+    decisions: &[
+        "if_statement",
+        "for_statement",
+        "for_range_loop",
+        "while_statement",
+        "do_statement",
+        "catch_clause",
+        "conditional_expression",
+    ],
+    arms: &["case_statement"],
+    arm_parents: &["compound_statement"],
+    binary: &["binary_expression"],
+    logical: &["&&", "||", "and", "or"],
+    nesting: &[
+        "if_statement",
+        "for_statement",
+        "for_range_loop",
+        "while_statement",
+        "do_statement",
+        "switch_statement",
+        "try_statement",
+    ],
+    else_clause: "else_clause",
+    separate: &[
+        "function_definition",
+        "class_specifier",
+        "struct_specifier",
+        "union_specifier",
+    ],
+};
+
 fn rules(language: Language) -> Option<&'static Rules> {
     match language {
         Language::Rust => Some(&RUST),
         Language::Python => Some(&PYTHON),
         Language::JavaScript | Language::TypeScript => Some(&ECMASCRIPT),
+        Language::Go => Some(&GO),
+        Language::Java => Some(&JAVA),
+        Language::CSharp => Some(&CSHARP),
+        Language::C | Language::Cpp => Some(&CFAMILY),
         _ => None,
     }
 }

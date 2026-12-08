@@ -101,7 +101,9 @@ orchestration ([ADR-0002](adr/0002-cargo-workspace-layout.md)).
    whole project is never held as syntax trees.
 3. **Resolve.** Per-language resolvers map references to declarations using
    module rules (Rust `mod`/`use`, Python packages, Node/TS module resolution
-   including `tsconfig` paths). Each edge gets a resolution state
+   including `tsconfig` paths, Go packages through `go.mod`, Java packages,
+   C# and C++ namespaces that span files, C/C++ include paths). Packages and
+   namespaces declared across several files are looked up as one module. Each edge gets a resolution state
    (`Resolved`, `Candidates(n)`, `Unresolved`, `External`), a confidence grade,
    and evidence (call site span, rule used). The inputs a resolution depended
    on are recorded as resolution dependencies for invalidation.

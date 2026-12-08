@@ -1,0 +1,39 @@
+---
+source: crates/repomap-analysis/src/languages/go.rs
+expression: summary(&file)
+---
+decl constant Max L12 pub
+decl constant min L12
+decl variable cache L14
+decl struct Service L16-L20 pub
+decl field Service.store L17
+decl field Service.Name L18 pub
+decl interface Finder L22-L25 pub
+decl method Finder.Find L24 pub
+decl type_alias ID L27 pub
+decl function NewService L29-L31 pub
+decl method Service.Login L33-L42 pub
+decl method Service.check L44
+import Module fmt [fmt]
+import Module strings [str]
+import Module example.com/app/store [store]
+import Glob example.com/app/util []
+import Module embed []
+import Module gopkg.in/yaml.v3 [yaml]
+ref TypeUse store::Item from cache L14
+ref TypeUse store::Store from Service.store L17
+ref Inherit Logger from Service L19
+ref Inherit Reader from Finder L23
+ref TypeUse User from Finder.Find L24
+ref TypeUse store::Store from NewService L29
+ref TypeUse Service from NewService L29
+ref TypeUse Service from NewService L30
+ref TypeUse Service from Service.Login L33
+ref Call fmt::Errorf from Service.Login L35 recv=fmt
+ref Call check from Service.Login L37 recv=self
+ref Call str::ToUpper from Service.Login L37 recv=str
+ref Call store::Load from Service.Login L38 recv=store
+ref Call helper from Service.Login L39
+ref Call Audit from Service.Login L39
+ref Call yaml::Marshal from Service.Login L40 recv=yaml
+ref TypeUse Service from Service.check L44

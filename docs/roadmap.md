@@ -91,7 +91,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ planned
 
 | # | Commit | Scope | Delivers | Status |
 |---|---|---|---|---|
-| 28 | `feat(analysis): add Go, Java, C#, C, and C++ support` | Extractors and resolvers at L2–L3, language matrix update | P1 languages | ⬜ |
+| 28 | `feat(analysis): add Go, Java, C#, C, and C++ support` | Extractors and resolvers at L2–L3, language matrix update | P1 languages | ✅ |
 | 29 | `test: add benchmarks, stress, recovery, and security suites` | Synthetic repository generator, criterion benchmarks, published methodology, randomized incremental ≡ full, kill-during-write recovery, network-blocked security run, GUI smoke test | AT-13, AT-14, AT-15, **v0.9 gate** | ⬜ |
 | 30 | `release: add packaging workflow and finalize 1.0 documentation` | Tag → quality gate → per-platform archives → SHA-256 → GitHub Release, platform docs, Korean documentation, screenshots, CHANGELOG for 1.0 | **v1.0 gate** | ⬜ |
 

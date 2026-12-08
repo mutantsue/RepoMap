@@ -1,0 +1,28 @@
+---
+source: crates/repomap-analysis/src/languages/cfamily.rs
+expression: summary(&file)
+---
+decl macro MAX L3 pub
+decl macro SQUARE L4 pub
+decl struct user L5 pub
+decl field user::id L5 pub
+decl type_alias user_t L5 pub
+decl struct point_t L6 pub
+decl field point_t::x L6 pub
+decl field point_t::y L6 pub
+decl enum mode L7 pub
+decl variant mode::MODE_A L7 pub
+decl variant mode::MODE_B L7 pub
+decl variable counter L8
+decl function helper L11
+decl function main L12-L17 pub
+import Glob <stdio.h> []
+import Glob store.h []
+ref TypeUse user from user_t L5
+ref TypeUse user_t from helper L11
+ref TypeUse point from main L13
+ref Call load from main L14
+ref Call printf from main L15
+ref Call SQUARE from main L15
+ref Call helper from main L16
+ref Call store_open from main L16

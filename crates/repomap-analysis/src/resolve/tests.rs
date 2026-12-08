@@ -339,3 +339,361 @@ fn subset_resolution_matches_the_full_result_for_included_files() {
             .all(|d| d.consumer.path() == Path::new("a.py"))
     );
 }
+
+fn resolved(graph: &ResolvedGraph, kind: EdgeKind, source: &str, target: &str) -> Confidence {
+    let e = edge(graph, kind, source, target)
+        .unwrap_or_else(|| panic!("no {kind} edge {source} -> {target}:\n{}", render(graph)));
+    assert_eq!(e.resolution, Resolution::Resolved, "{e:?}");
+    e.confidence
+}
+
+#[test]
+fn go_project() {
+    let graph = project(&[
+        ("go.mod", "module example.com/app\n\ngo 1.22\n"),
+        (
+            "store/store.go",
+            "package store\n\ntype Store struct{}\n\nfunc Open() *Store { return &Store{} }\n\nfunc (s *Store) Find(id int) int { return s.lookup(id) }\n",
+        ),
+        (
+            "store/lookup.go",
+            "package store\n\nfunc (s *Store) lookup(id int) int { return clamp(id) }\n\nfunc clamp(id int) int { return id }\n",
+        ),
+        (
+            "cmd/main.go",
+            "package main\n\nimport (\n\t\"fmt\"\n\t\"example.com/app/store\"\n\t\"example.com/app/missing\"\n)\n\nfunc main() {\n\ts := store.Open()\n\tfmt.Println(s.Find(1))\n\trun(s)\n}\n",
+        ),
+        (
+            "cmd/run.go",
+            "package main\n\nimport \"example.com/app/store\"\n\nfunc run(s *store.Store) {}\n",
+        ),
+    ]);
+    insta::assert_snapshot!(render(&graph));
+    // Imports reach every file of the package.
+    resolved(&graph, EdgeKind::Imports, "cmd/main.go", "store/store.go");
+    resolved(&graph, EdgeKind::Imports, "cmd/main.go", "store/lookup.go");
+    let missing = edge(
+        &graph,
+        EdgeKind::Imports,
+        "cmd/main.go",
+        "unresolved:example.com/app/missing",
+    )
+    .unwrap();
+    assert_eq!(missing.resolution, Resolution::Unresolved);
+    let fmt = edge(&graph, EdgeKind::Imports, "cmd/main.go", "external:fmt").unwrap();
+    assert_eq!(fmt.resolution, Resolution::External);
+    // `pkg.F()` through the import, `run()` from a sibling file.
+    assert_eq!(
+        resolved(
+            &graph,
+            EdgeKind::Calls,
+            "cmd/main.go#main",
+            "store/store.go#Open"
+        ),
+        Confidence::High
+    );
+    assert_eq!(
+        resolved(
+            &graph,
+            EdgeKind::Calls,
+            "cmd/main.go#main",
+            "cmd/run.go#run"
+        ),
+        Confidence::High
+    );
+    // Calls on the receiver find methods in other files of the package.
+    resolved(
+        &graph,
+        EdgeKind::Calls,
+        "store/store.go#Store.Find",
+        "store/lookup.go#Store.lookup",
+    );
+    resolved(
+        &graph,
+        EdgeKind::Calls,
+        "store/lookup.go#Store.lookup",
+        "store/lookup.go#clamp",
+    );
+    resolved(
+        &graph,
+        EdgeKind::References,
+        "cmd/run.go#run",
+        "store/store.go#Store",
+    );
+}
+
+#[test]
+fn java_project() {
+    let graph = project(&[
+        (
+            "src/com/app/store/Store.java",
+            "package com.app.store;\n\npublic class Store {\n    public static Store open() { return new Store(); }\n    public User find(String id) { return Users.load(id); }\n}\n",
+        ),
+        (
+            "src/com/app/store/Users.java",
+            "package com.app.store;\n\nclass Users {\n    static User load(String id) { return null; }\n}\n",
+        ),
+        (
+            "src/com/app/store/User.java",
+            "package com.app.store;\n\npublic class User {}\n",
+        ),
+        (
+            "src/com/app/util/Strings.java",
+            "package com.app.util;\n\npublic final class Strings {\n    public static String upper(String s) { return s; }\n}\n",
+        ),
+        (
+            "src/com/app/auth/AuthService.java",
+            "package com.app.auth;\n\nimport java.util.List;\nimport com.app.store.Store;\nimport com.app.store.*;\nimport static com.app.util.Strings.upper;\n\npublic class AuthService extends BaseService {\n    private Store store = Store.open();\n    public User login(String name) {\n        check(upper(name));\n        return store.find(name);\n    }\n    void check(String s) { this.audit(); }\n    void audit() {}\n}\n",
+        ),
+        (
+            "src/com/app/auth/BaseService.java",
+            "package com.app.auth;\n\npublic abstract class BaseService {}\n",
+        ),
+    ]);
+    insta::assert_snapshot!(render(&graph));
+    resolved(
+        &graph,
+        EdgeKind::Imports,
+        "src/com/app/auth/AuthService.java",
+        "src/com/app/store/Store.java",
+    );
+    resolved(
+        &graph,
+        EdgeKind::Imports,
+        "src/com/app/auth/AuthService.java",
+        "src/com/app/util/Strings.java",
+    );
+    let list = edge(
+        &graph,
+        EdgeKind::Imports,
+        "src/com/app/auth/AuthService.java",
+        "external:java.util",
+    )
+    .unwrap();
+    assert_eq!(list.resolution, Resolution::External);
+    // Same-package superclass, single-type import, static import, wildcard.
+    resolved(
+        &graph,
+        EdgeKind::Inherits,
+        "src/com/app/auth/AuthService.java#com.app.auth.AuthService",
+        "src/com/app/auth/BaseService.java#com.app.auth.BaseService",
+    );
+    assert_eq!(
+        resolved(
+            &graph,
+            EdgeKind::Calls,
+            "src/com/app/auth/AuthService.java#com.app.auth.AuthService.store",
+            "src/com/app/store/Store.java#com.app.store.Store.open",
+        ),
+        Confidence::High
+    );
+    resolved(
+        &graph,
+        EdgeKind::Calls,
+        "src/com/app/auth/AuthService.java#com.app.auth.AuthService.login",
+        "src/com/app/util/Strings.java#com.app.util.Strings.upper",
+    );
+    resolved(
+        &graph,
+        EdgeKind::References,
+        "src/com/app/auth/AuthService.java#com.app.auth.AuthService.login",
+        "src/com/app/store/User.java#com.app.store.User",
+    );
+    // An implicit `this` and an explicit one.
+    resolved(
+        &graph,
+        EdgeKind::Calls,
+        "src/com/app/auth/AuthService.java#com.app.auth.AuthService.login",
+        "src/com/app/auth/AuthService.java#com.app.auth.AuthService.check",
+    );
+    resolved(
+        &graph,
+        EdgeKind::Calls,
+        "src/com/app/auth/AuthService.java#com.app.auth.AuthService.check",
+        "src/com/app/auth/AuthService.java#com.app.auth.AuthService.audit",
+    );
+    // A package-private class used from its own package.
+    resolved(
+        &graph,
+        EdgeKind::Calls,
+        "src/com/app/store/Store.java#com.app.store.Store.find",
+        "src/com/app/store/Users.java#com.app.store.Users.load",
+    );
+}
+
+#[test]
+fn csharp_project() {
+    let graph = project(&[
+        (
+            "Store/Users.cs",
+            "namespace App.Store;\n\npublic static class Users\n{\n    public static User Find(string id) => null;\n}\n",
+        ),
+        (
+            "Store/User.cs",
+            "namespace App.Store\n{\n    public partial class User { public void Touch() { Save(); } }\n}\n",
+        ),
+        (
+            "Store/User.Save.cs",
+            "namespace App.Store\n{\n    public partial class User { void Save() {} }\n}\n",
+        ),
+        (
+            "Auth/AuthService.cs",
+            "using System;\nusing App.Store;\nusing Db = App.Store.Users;\n\nnamespace App.Auth\n{\n    public class AuthService : ServiceBase, IAuth\n    {\n        public User Login(string name)\n        {\n            Console.WriteLine(name);\n            Check();\n            var u = Db.Find(name);\n            return App.Store.Users.Find(name);\n        }\n        void Check() {}\n    }\n}\n",
+        ),
+        (
+            "Auth/ServiceBase.cs",
+            "namespace App.Auth { public abstract class ServiceBase {} public interface IAuth {} }\n",
+        ),
+    ]);
+    insta::assert_snapshot!(render(&graph));
+    resolved(
+        &graph,
+        EdgeKind::Imports,
+        "Auth/AuthService.cs",
+        "Store/Users.cs",
+    );
+    resolved(
+        &graph,
+        EdgeKind::Imports,
+        "Auth/AuthService.cs",
+        "Store/User.cs",
+    );
+    resolved(
+        &graph,
+        EdgeKind::Inherits,
+        "Auth/AuthService.cs#App.Auth.AuthService",
+        "Auth/ServiceBase.cs#App.Auth.ServiceBase",
+    );
+    resolved(
+        &graph,
+        EdgeKind::Implements,
+        "Auth/AuthService.cs#App.Auth.AuthService",
+        "Auth/ServiceBase.cs#App.Auth.IAuth",
+    );
+    resolved(
+        &graph,
+        EdgeKind::References,
+        "Auth/AuthService.cs#App.Auth.AuthService.Login",
+        "Store/User.cs#App.Store.User",
+    );
+    // The alias and the fully qualified name reach the same method.
+    resolved(
+        &graph,
+        EdgeKind::Calls,
+        "Auth/AuthService.cs#App.Auth.AuthService.Login",
+        "Store/Users.cs#App.Store.Users.Find",
+    );
+    resolved(
+        &graph,
+        EdgeKind::Calls,
+        "Auth/AuthService.cs#App.Auth.AuthService.Login",
+        "Auth/AuthService.cs#App.Auth.AuthService.Check",
+    );
+    // A partial class sees members declared in its other part.
+    resolved(
+        &graph,
+        EdgeKind::Calls,
+        "Store/User.cs#App.Store.User.Touch",
+        "Store/User.Save.cs#App.Store.User.Save",
+    );
+    let console = graph
+        .edges
+        .iter()
+        .find(|e| {
+            e.kind == EdgeKind::Calls
+                && matches!(&e.target, Target::External(n) if n.contains("Console"))
+        })
+        .expect("Console is external");
+    assert_eq!(console.resolution, Resolution::External);
+}
+
+#[test]
+fn c_and_cpp_projects() {
+    let graph = project(&[
+        (
+            "include/store.h",
+            "#ifndef STORE_H\n#define STORE_H\ntypedef struct { int id; } store_t;\nint store_open(store_t *s);\n#endif\n",
+        ),
+        (
+            "src/store.c",
+            "#include \"store.h\"\nint store_open(store_t *s) { return s->id; }\n",
+        ),
+        (
+            "src/main.c",
+            "#include <stdio.h>\n#include \"store.h\"\n#include \"missing.h\"\nint main(void) {\n    store_t s;\n    printf(\"%d\", store_open(&s));\n    return 0;\n}\n",
+        ),
+        (
+            "lib/util.hpp",
+            "namespace util { int parse(const char* s); }\n",
+        ),
+        (
+            "lib/util.cpp",
+            "#include \"util.hpp\"\nnamespace util { int parse(const char* s) { return 0; } }\n",
+        ),
+        (
+            "lib/auth.hpp",
+            "#include \"util.hpp\"\nnamespace app { class Service { public: int login(const char* n); void check() {} }; }\n",
+        ),
+        (
+            "lib/auth.cpp",
+            "#include \"auth.hpp\"\n#include <vector>\nnamespace app {\nint Service::login(const char* n) {\n    check();\n    this->check();\n    std::vector<int> v;\n    return util::parse(n);\n}\n}\n",
+        ),
+    ]);
+    insta::assert_snapshot!(render(&graph));
+    resolved(&graph, EdgeKind::Imports, "src/main.c", "include/store.h");
+    resolved(&graph, EdgeKind::Imports, "lib/auth.cpp", "lib/auth.hpp");
+    let missing = edge(
+        &graph,
+        EdgeKind::Imports,
+        "src/main.c",
+        "unresolved:missing.h",
+    )
+    .unwrap();
+    assert_eq!(missing.resolution, Resolution::Unresolved);
+    let stdio = edge(&graph, EdgeKind::Imports, "src/main.c", "external:stdio.h").unwrap();
+    assert_eq!(stdio.resolution, Resolution::External);
+    // A header's declarations are defined in the source next to it.
+    resolved(
+        &graph,
+        EdgeKind::Calls,
+        "src/main.c#main",
+        "src/store.c#store_open",
+    );
+    resolved(
+        &graph,
+        EdgeKind::References,
+        "src/main.c#main",
+        "include/store.h#store_t",
+    );
+    // Out-of-class definitions see members declared in the class.
+    resolved(
+        &graph,
+        EdgeKind::Calls,
+        "lib/auth.cpp#app::Service::login",
+        "lib/auth.hpp#app::Service::check",
+    );
+    assert_eq!(
+        edge(
+            &graph,
+            EdgeKind::Calls,
+            "lib/auth.cpp#app::Service::login",
+            "lib/auth.hpp#app::Service::check"
+        )
+        .map(|e| e.confidence),
+        Some(Confidence::High)
+    );
+    resolved(
+        &graph,
+        EdgeKind::Calls,
+        "lib/auth.cpp#app::Service::login",
+        "lib/util.cpp#util::parse",
+    );
+    let printf = edge(
+        &graph,
+        EdgeKind::Calls,
+        "src/main.c#main",
+        "external:builtin:printf",
+    )
+    .unwrap();
+    assert_eq!(printf.resolution, Resolution::External);
+}

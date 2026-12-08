@@ -263,3 +263,133 @@ fn body_edit_reuses_everything_else() {
     assert_eq!((stats.reparsed, stats.reresolved), (0, 0));
     assert_eq!(report.entities.added + report.edges.added, 0);
 }
+
+/// Packages and namespaces span files: a change in one file can change
+/// how names in its siblings resolve, without any import between them.
+#[test]
+fn package_languages_update_like_full_analysis() {
+    let src = tempfile::tempdir().unwrap();
+    let root = src.path();
+    write(root, "go.mod", "module example.com/demo\n", 0);
+    write(
+        root,
+        "store/store.go",
+        "package store\n\nfunc Open() int { return helper() }\n",
+        0,
+    );
+    write(
+        root,
+        "store/helper.go",
+        "package store\n\nfunc helper() int { return 1 }\n",
+        0,
+    );
+    write(
+        root,
+        "cmd/main.go",
+        "package main\n\nimport \"example.com/demo/store\"\n\nfunc main() { store.Open() }\n",
+        0,
+    );
+    write(
+        root,
+        "java/app/App.java",
+        "package app;\n\npublic class App { void run() { new Repo().save(); } }\n",
+        0,
+    );
+    write(
+        root,
+        "java/app/Repo.java",
+        "package app;\n\nclass Repo { void save() {} }\n",
+        0,
+    );
+    write(
+        root,
+        "cs/Cart.cs",
+        "namespace Shop { public partial class Cart { public void Add() { Total(); } } }\n",
+        0,
+    );
+    write(
+        root,
+        "cs/Cart.Total.cs",
+        "namespace Shop { public partial class Cart { int Total() => 0; } }\n",
+        0,
+    );
+    write(
+        root,
+        "cpp/geo.hpp",
+        "namespace geo { class Shape { public: int area(); int side() { return 1; } }; }\n",
+        0,
+    );
+    write(
+        root,
+        "cpp/geo.cpp",
+        "#include \"geo.hpp\"\nnamespace geo { int Shape::area() { return side() * side(); } }\n",
+        0,
+    );
+
+    let data_inc = tempfile::tempdir().unwrap();
+    let data_full = tempfile::tempdir().unwrap();
+    let inc = Engine::with_dirs(AppDirs::new(data_inc.path(), data_inc.path()));
+    let full = Engine::with_dirs(AppDirs::new(data_full.path(), data_full.path()));
+    let config = Config::default();
+    let cancel = CancellationToken::new();
+    let quiet = |_| {};
+    inc.index(root, &config, &cancel, &quiet).unwrap();
+
+    let edits: &[(&str, &str)] = &[
+        // Rename a function its sibling file calls.
+        (
+            "store/helper.go",
+            "package store\n\nfunc helper2() int { return 1 }\n",
+        ),
+        // Bring the name back under a body change.
+        (
+            "store/helper.go",
+            "package store\n\nfunc helper() int { return 2 }\n",
+        ),
+        // The Java class used from its package loses its method.
+        (
+            "java/app/Repo.java",
+            "package app;\n\nclass Repo { void store() {} }\n",
+        ),
+        (
+            "java/app/Repo.java",
+            "package app;\n\nclass Repo { void save() {} }\n",
+        ),
+        // A partial type's member moves away.
+        (
+            "cs/Cart.Total.cs",
+            "namespace Shop { public partial class Cart { int Sum() => 0; } }\n",
+        ),
+        // The header's inline member is renamed.
+        (
+            "cpp/geo.hpp",
+            "namespace geo { class Shape { public: int area(); int edge() { return 1; } }; }\n",
+        ),
+        (
+            "cpp/geo.hpp",
+            "namespace geo { class Shape { public: int area(); int side() { return 2; } }; }\n",
+        ),
+        // The importing file changes what it calls.
+        (
+            "cmd/main.go",
+            "package main\n\nimport \"example.com/demo/store\"\n\nfunc main() { store.Open(); store.Close() }\n",
+        ),
+    ];
+    for (step, (path, text)) in edits.iter().enumerate() {
+        write(root, path, text, step as u64 + 1);
+        let report = inc.update(root, &config, &cancel, &quiet).unwrap();
+        full.index(root, &config, &cancel, &quiet).unwrap();
+        let (a, b) = (canonical(&inc, root), canonical(&full, root));
+        let only_inc: Vec<_> = a.difference(&b).collect();
+        let only_full: Vec<_> = b.difference(&a).collect();
+        assert!(
+            only_inc.is_empty() && only_full.is_empty(),
+            "step {step} ({path}): {:?}\nonly incremental: {only_inc:#?}\nonly full: {only_full:#?}",
+            report.incremental
+        );
+        assert!(
+            report.incremental.as_ref().unwrap().escalation.is_none(),
+            "step {step}: an edit without new files stays incremental"
+        );
+    }
+}

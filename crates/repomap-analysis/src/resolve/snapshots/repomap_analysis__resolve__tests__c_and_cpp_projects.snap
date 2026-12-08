@@ -1,0 +1,18 @@
+---
+source: crates/repomap-analysis/src/resolve/tests.rs
+expression: render(&graph)
+---
+CALLS lib/auth.cpp#app::Service::login -> lib/auth.hpp#app::Service::check [resolved high] `app::Service::check` in package app (member of `app::Service`)
+CALLS lib/auth.cpp#app::Service::login -> lib/util.cpp#util::parse [resolved high] `util::parse` in package util
+CALLS src/main.c#main -> src/store.c#store_open [resolved medium] glob import
+CALLS src/main.c#main -> external:builtin:printf [external high] outside the project
+REFERENCES src/main.c#main -> include/store.h#store_t [resolved medium] glob import
+REFERENCES src/store.c#store_open -> include/store.h#store_t [resolved medium] glob import
+IMPORTS lib/auth.cpp -> lib/auth.hpp [resolved exact] module path
+IMPORTS lib/auth.cpp -> external:vector [external high] outside the project
+IMPORTS lib/auth.hpp -> lib/util.hpp [resolved exact] module path
+IMPORTS lib/util.cpp -> lib/util.hpp [resolved exact] module path
+IMPORTS src/main.c -> include/store.h [resolved exact] module path
+IMPORTS src/main.c -> external:stdio.h [external high] outside the project
+IMPORTS src/main.c -> unresolved:missing.h [unresolved low] module not found: missing.h
+IMPORTS src/store.c -> include/store.h [resolved exact] module path

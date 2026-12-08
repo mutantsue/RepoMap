@@ -1,0 +1,20 @@
+---
+source: crates/repomap-analysis/src/resolve/tests.rs
+expression: render(&graph)
+---
+CALLS cmd/main.go#main -> cmd/run.go#run [resolved high] `run` in package cmd
+CALLS cmd/main.go#main -> store/store.go#Open [resolved high] `Open` in package store
+CALLS cmd/main.go#main -> store/store.go#Store.Find [candidates medium n=1] only declaration named `Find`
+CALLS cmd/main.go#main -> external:fmt.Println [external high] outside the project
+CALLS store/lookup.go#Store.lookup -> store/lookup.go#clamp [resolved exact] declared in this file
+CALLS store/store.go#Store.Find -> store/lookup.go#Store.lookup [resolved high] `Store.lookup` in package store (member of `Store`)
+REFERENCES cmd/run.go#run -> store/store.go#Store [resolved high] `Store` in package store
+REFERENCES store/lookup.go#Store.lookup -> store/store.go#Store [resolved high] `Store` in package store
+REFERENCES store/store.go#Open -> store/store.go#Store [resolved exact] declared in this file
+REFERENCES store/store.go#Store.Find -> store/store.go#Store [resolved exact] declared in this file
+IMPORTS cmd/main.go -> store/lookup.go [resolved exact] package store
+IMPORTS cmd/main.go -> store/store.go [resolved exact] package store
+IMPORTS cmd/main.go -> external:fmt [external high] outside the project
+IMPORTS cmd/main.go -> unresolved:example.com/app/missing [unresolved low] module not found: example.com/app/missing
+IMPORTS cmd/run.go -> store/lookup.go [resolved exact] package store
+IMPORTS cmd/run.go -> store/store.go [resolved exact] package store

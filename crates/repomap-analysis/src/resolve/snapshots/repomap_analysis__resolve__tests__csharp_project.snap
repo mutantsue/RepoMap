@@ -1,0 +1,18 @@
+---
+source: crates/repomap-analysis/src/resolve/tests.rs
+expression: render(&graph)
+---
+CALLS Auth/AuthService.cs#App.Auth.AuthService.Login -> Auth/AuthService.cs#App.Auth.AuthService.Check [resolved high] member of `App.Auth.AuthService`
+CALLS Auth/AuthService.cs#App.Auth.AuthService.Login -> Store/Users.cs#App.Store.Users.Find [resolved high] `App.Store.Users` in package App.Store
+CALLS Auth/AuthService.cs#App.Auth.AuthService.Login -> external:builtin:Console.WriteLine [external high] outside the project
+CALLS Store/User.cs#App.Store.User.Touch -> Store/User.Save.cs#App.Store.User.Save [resolved high] `App.Store.User.Save` in package App.Store (member of `App.Store.User`)
+REFERENCES Auth/AuthService.cs#App.Auth.AuthService.Login -> Store/User.Save.cs#App.Store.User [resolved medium] glob import; partial type in 2 files
+REFERENCES Auth/AuthService.cs#App.Auth.AuthService.Login -> Store/User.cs#App.Store.User [resolved medium] glob import; partial type in 2 files
+REFERENCES Store/Users.cs#App.Store.Users.Find -> Store/User.Save.cs#App.Store.User [resolved high] `App.Store.User` in package App.Store; partial type in 2 files
+REFERENCES Store/Users.cs#App.Store.Users.Find -> Store/User.cs#App.Store.User [resolved high] `App.Store.User` in package App.Store; partial type in 2 files
+IMPORTS Auth/AuthService.cs -> Store/User.Save.cs [resolved exact] package App.Store
+IMPORTS Auth/AuthService.cs -> Store/User.cs [resolved exact] package App.Store
+IMPORTS Auth/AuthService.cs -> Store/Users.cs [resolved exact] package App.Store
+IMPORTS Auth/AuthService.cs -> external:System [external high] outside the project
+INHERITS Auth/AuthService.cs#App.Auth.AuthService -> Auth/ServiceBase.cs#App.Auth.ServiceBase [resolved high] `App.Auth.ServiceBase` in package App.Auth
+IMPLEMENTS Auth/AuthService.cs#App.Auth.AuthService -> Auth/ServiceBase.cs#App.Auth.IAuth [resolved high] `App.Auth.IAuth` in package App.Auth
