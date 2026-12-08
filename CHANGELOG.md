@@ -67,3 +67,6 @@ explicitly.
   sets, carry-over of unaffected edges, and escalation on manifest,
   configuration, or rule changes; verified equal to full analysis by a seeded
   edit-sequence test.
+- Symbol lineage between snapshots: renames, moves, splits, merges, and
+  ambiguous matches with evidence, confidence, and candidates; confident
+  renames and moves keep entity ids, and copies are never treated as moves.

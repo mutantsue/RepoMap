@@ -6,11 +6,12 @@
 //! `sym:<path>#<qualified name>`); a key that already existed in a parent
 //! snapshot keeps its entity id.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use repomap_core::{
-    AnalysisLevel, Confidence, ContentHash, Diagnostic, EdgeKind, EntityKind, Language, Resolution,
-    SnapshotKind, Span, SymbolKind,
+    AnalysisLevel, Confidence, ContentHash, Diagnostic, EdgeKind, EntityKind, Language,
+    LineageRelation, Resolution, SnapshotKind, Span, SymbolKind,
 };
 
 /// One entity in the snapshot being written.
@@ -232,6 +233,23 @@ pub struct RunRecord {
     pub diagnostics: Vec<Diagnostic>,
 }
 
+/// How an entity of the first parent relates to one in the new snapshot.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LineageRecord {
+    /// Key in the parent snapshot (`None` for `ADDED`).
+    pub from: Option<String>,
+    /// Key in the new snapshot (`None` for `DELETED` and `AMBIGUOUS`).
+    pub to: Option<String>,
+    /// Relation.
+    pub relation: LineageRelation,
+    /// Confidence grade.
+    pub confidence: Confidence,
+    /// Why the mapping was made.
+    pub evidence: String,
+    /// Scored alternatives in the new snapshot (for `AMBIGUOUS`, `SPLIT`).
+    pub candidates: Vec<(String, f64)>,
+}
+
 /// Everything in the snapshot being written.
 #[derive(Debug, Clone, Default)]
 pub struct SnapshotContent {
@@ -243,4 +261,9 @@ pub struct SnapshotContent {
     pub dependencies: Vec<DependencyRecord>,
     /// File states.
     pub files: Vec<FileStateRecord>,
+    /// Lineage against the first parent (`SAME` links are implied).
+    pub lineage: Vec<LineageRecord>,
+    /// New key → parent key for renamed or moved entities that keep their
+    /// entity id.
+    pub aliases: HashMap<String, String>,
 }

@@ -160,7 +160,30 @@ lineage_candidates(link_id, candidate_version_id, score REAL)
 change_events(id, snapshot_id, parent_id, entity_id, change TEXT,
               git_commit_oid BLOB NULL, path_id INTEGER NULL,
               impact_summary TEXT NULL)
+```
 
+Lineage runs on every snapshot that has a parent, before the write. The
+cascade goes from the strongest evidence to the weakest:
+
+1. Same identity key: `SAME` (not stored) or `MODIFIED`.
+2. Files with identical content: one candidate is `RENAMED` (same directory)
+   or `MOVED`; several are `AMBIGUOUS` with a candidate list. A file that
+   still exists at its old path is never matched again, so a copy is
+   `ADDED`, never a move.
+3. Files sharing declaration bodies: several old files landing mostly in one
+   new file are `MERGED`; a unique best match sharing at least half of the
+   declarations is a rename or move (medium); declarations spread over
+   several new files make a `SPLIT` with candidates.
+4. Symbols: follow their file's move (high); an identical body elsewhere
+   (high; `AMBIGUOUS` if several); a unique same qualified name in another
+   file (medium).
+5. Anything left is `DELETED` or `ADDED`.
+
+Only high and exact renames and moves keep the `entity_id`. Medium links,
+splits, merges, and ambiguous mappings are recorded with their evidence but
+start new entities, so uncertain lineage never merges two histories.
+
+```sql
 resolution_dependencies(consumer_version_id, input_kind TEXT,  -- name | module | file | config
                         input_key TEXT, snapshot_id)
 ```
@@ -238,8 +261,8 @@ queries do not replay deltas.
   transaction back; a cancelled marker is deleted and a failed one is marked
   `failed`. Markers left by a crash are removed, with orphaned versions, when
   the next writer starts.
-- An entity keeps its `entity_id` while its identity key stays the same (and,
-  from lineage onwards, across confident renames). A version is reused when
+- An entity keeps its `entity_id` while its identity key stays the same, and
+  across renames and moves that lineage maps with high or exact confidence. A version is reused when
   its digest matches the parent's version, so deltas contain only changes.
 - Readers open read transactions and pin their snapshot id for the duration of
   a query.

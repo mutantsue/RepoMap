@@ -37,7 +37,9 @@ Scans, parses (in parallel on `analysis.threads` workers), resolves, and
 publishes a snapshot whose parent is the previous current snapshot. Unchanged
 entities and edges reuse their stored versions, so re-indexing an unchanged
 project adds nothing. The report lists files, entity and edge changes
-(`+added -removed =unchanged`), and resolution totals. Progress goes to stderr
+(`+added -removed =unchanged`), resolution totals, and lineage against the
+parent (modified, renamed, moved, split, merged, ambiguous). Renamed and
+moved entities keep their ids when the match is confident. Progress goes to stderr
 only when it is a terminal. Ctrl+C (or `--timeout`) discards the run; the
 previous snapshot stays current.
 

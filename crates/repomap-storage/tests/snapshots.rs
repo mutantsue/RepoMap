@@ -5,13 +5,13 @@ use std::path::PathBuf;
 
 use repomap_core::{
     AnalysisLevel, AppDirs, CancellationToken, Confidence, ContentHash, Diagnostic, EdgeKind,
-    EntityKind, Language, ProjectId, Resolution, SnapshotId, SnapshotKind, SnapshotStatus, Span,
-    SymbolKind,
+    EntityKind, Language, LineageRelation, ProjectId, Resolution, SnapshotId, SnapshotKind,
+    SnapshotStatus, Span, SymbolKind,
 };
 use repomap_storage::{
     DependencyRecord, EdgeRecord, EdgeTarget, EntityRecord, FileStateRecord, InputKind,
-    NewSnapshot, ProjectStore, RunKind, RunRecord, SnapshotContent, WriteOptions, Writer,
-    current_snapshot, list_snapshots, members,
+    LineageRecord, NewSnapshot, ProjectStore, RunKind, RunRecord, SnapshotContent, WriteOptions,
+    Writer, current_snapshot, list_snapshots, load_graph, members,
 };
 
 fn writer(dir: &tempfile::TempDir) -> Writer {
@@ -142,12 +142,14 @@ fn content(b_body: &[u8], with_c: bool) -> SnapshotContent {
             mtime_ns: Some(5),
             content_hash: ContentHash::of(b"a"),
         }],
+        ..SnapshotContent::default()
     }
 }
 
 fn opts() -> WriteOptions {
     WriteOptions {
         checkpoint_interval: 20,
+        ..WriteOptions::default()
     }
 }
 
@@ -426,6 +428,7 @@ fn checkpoints_are_kept_on_the_interval_and_for_pinned_snapshots() {
     let cancel = CancellationToken::new();
     let options = WriteOptions {
         checkpoint_interval: 3,
+        ..WriteOptions::default()
     };
     let mut last = w
         .write_snapshot(
@@ -463,4 +466,80 @@ fn checkpoints_are_kept_on_the_interval_and_for_pinned_snapshots() {
     for s in list_snapshots(&w.conn, true).unwrap() {
         members(&w.conn, s.id).unwrap();
     }
+}
+
+#[test]
+fn aliases_keep_entity_ids_and_lineage_is_recorded() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = writer(&dir);
+    let cancel = CancellationToken::new();
+    let first = SnapshotContent {
+        entities: vec![file("src/a.py", b"x")],
+        ..SnapshotContent::default()
+    };
+    let s1 = w
+        .write_snapshot(&meta(vec![]), &first, &run(), opts(), &cancel)
+        .unwrap();
+    let moved = file("lib/a.py", b"x");
+    let copy = file("src/copy.py", b"x");
+    let mut second = SnapshotContent {
+        entities: vec![moved.clone(), copy.clone()],
+        ..SnapshotContent::default()
+    };
+    let old_key = EntityRecord::file_key(&PathBuf::from("src/a.py"));
+    second.aliases.insert(moved.key.clone(), old_key.clone());
+    second.lineage = vec![
+        LineageRecord {
+            from: Some(old_key.clone()),
+            to: Some(moved.key.clone()),
+            relation: LineageRelation::Moved,
+            confidence: Confidence::High,
+            evidence: "identical content".into(),
+            candidates: vec![(copy.key.clone(), 0.5)],
+        },
+        LineageRecord {
+            from: None,
+            to: Some(copy.key.clone()),
+            relation: LineageRelation::Added,
+            confidence: Confidence::High,
+            evidence: String::new(),
+            candidates: Vec::new(),
+        },
+    ];
+    let s2 = w
+        .write_snapshot(&meta(vec![s1.snapshot]), &second, &run(), opts(), &cancel)
+        .unwrap();
+
+    let old = load_graph(&w.conn, s1.snapshot).unwrap();
+    let new = load_graph(&w.conn, s2.snapshot).unwrap();
+    let id_of = |g: &repomap_storage::SnapshotGraph, key: &str| {
+        g.entities.iter().find(|e| e.key == key).map(|e| e.id)
+    };
+    assert_eq!(id_of(&old, &old_key), id_of(&new, &moved.key));
+    assert_ne!(id_of(&old, &old_key), id_of(&new, &copy.key));
+
+    let rows: Vec<(Option<i64>, Option<i64>, String, i64)> = w
+        .conn
+        .prepare(
+            "SELECT from_version_id, to_version_id, relation, algorithm_version
+             FROM lineage_links WHERE to_snapshot_id = ?1 ORDER BY id",
+        )
+        .unwrap()
+        .query_map([s2.snapshot.get()], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows[0].0.is_some() && rows[0].1.is_some());
+    assert_eq!(rows[0].2, "MOVED");
+    assert_eq!(rows[1].0, None);
+    assert_eq!(rows[1].2, "ADDED");
+    assert_eq!(rows[0].3, 1);
+    let candidates: i64 = w
+        .conn
+        .query_row("SELECT count(*) FROM lineage_candidates", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(candidates, 1);
 }

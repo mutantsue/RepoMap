@@ -30,7 +30,7 @@ pub use project::{ProjectStore, Writer};
 pub use query::{SnapshotGraph, StoredEdge, StoredEntity, load_graph};
 pub use records::{
     DependencyRecord, EdgeRecord, EdgeTarget, EntityRecord, FileStateRecord, InputKind,
-    NewSnapshot, RunKind, RunRecord, SnapshotContent, WorktreeState,
+    LineageRecord, NewSnapshot, RunKind, RunRecord, SnapshotContent, WorktreeState,
 };
 pub use registry::{ProjectRecord, Registry};
 pub use write::{DeltaCounts, PublishOutcome, WriteOptions};

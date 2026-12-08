@@ -39,12 +39,15 @@ pub struct WriteOptions {
     /// Snapshots whose id is a multiple of this keep their checkpoint after
     /// a newer snapshot is published.
     pub checkpoint_interval: u32,
+    /// Version of the lineage algorithm that produced `lineage`.
+    pub lineage_algorithm: u32,
 }
 
 impl Default for WriteOptions {
     fn default() -> Self {
         Self {
             checkpoint_interval: 20,
+            lineage_algorithm: 1,
         }
     }
 }
@@ -395,7 +398,13 @@ fn write_staged(
         )?;
         for (i, entity) in content.entities.iter().enumerate() {
             check(cancel, i)?;
-            let id = match known_entities.get(&entity.key) {
+            let inherited = known_entities.get(&entity.key).or_else(|| {
+                content
+                    .aliases
+                    .get(&entity.key)
+                    .and_then(|old| known_entities.get(old))
+            });
+            let id = match inherited {
                 Some(parent) => parent.entity_id,
                 None => {
                     insert.execute(params![
@@ -601,6 +610,47 @@ fn write_staged(
             )?;
             if dropped > 0 {
                 checkpoint_dropped = Some(*parent);
+            }
+        }
+    }
+
+    // Lineage against the first parent.
+    if let Some(parent) = snapshot.parents.first() {
+        let mut insert = tx.prepare_cached(
+            "INSERT INTO lineage_links (from_version_id, to_version_id, from_snapshot_id,
+                                        to_snapshot_id, relation, confidence, algorithm_version,
+                                        evidence)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        )?;
+        let mut candidate = tx.prepare_cached(
+            "INSERT OR IGNORE INTO lineage_candidates (link_id, candidate_version_id, score)
+             VALUES (?1, ?2, ?3)",
+        )?;
+        for link in &content.lineage {
+            let from = link
+                .from
+                .as_deref()
+                .and_then(|k| known_entities.get(k))
+                .map(|v| v.version_id);
+            let to = link.to.as_deref().and_then(|k| version_of.get(k)).copied();
+            if from.is_none() && to.is_none() {
+                continue;
+            }
+            insert.execute(params![
+                from,
+                to,
+                parent.get(),
+                snapshot_id,
+                link.relation.as_str(),
+                link.confidence.as_str(),
+                options.lineage_algorithm,
+                link.evidence
+            ])?;
+            let link_id = tx.last_insert_rowid();
+            for (key, score) in &link.candidates {
+                if let Some(version) = version_of.get(key.as_str()) {
+                    candidate.execute(params![link_id, version, score])?;
+                }
             }
         }
     }

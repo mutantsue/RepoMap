@@ -11,3 +11,7 @@
 //! - Snapshot reconstruction from checkpoints and deltas, retention, and
 //!   garbage collection.
 //! - File, symbol, relationship, and flow diffs between snapshots.
+
+pub mod lineage;
+
+pub use lineage::{ALGORITHM_VERSION as LINEAGE_ALGORITHM_VERSION, Item, Lineage};

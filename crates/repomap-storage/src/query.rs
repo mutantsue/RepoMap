@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 
 use repomap_core::{
-    Confidence, EdgeId, EdgeKind, EntityId, EntityKind, Language, Resolution, SnapshotId, Span,
-    SymbolKind, VersionId,
+    Confidence, ContentHash, EdgeId, EdgeKind, EntityId, EntityKind, Language, Resolution,
+    SnapshotId, Span, SymbolKind, VersionId,
 };
 use rusqlite::Connection;
 
@@ -37,6 +37,12 @@ pub struct StoredEntity {
     pub parent: Option<EntityId>,
     /// Source range.
     pub span: Option<Span>,
+    /// Raw content hash (files).
+    pub content_hash: Option<ContentHash>,
+    /// Declaration fingerprint (symbols).
+    pub decl_fingerprint: Option<ContentHash>,
+    /// Body fingerprint (symbols).
+    pub body_fingerprint: Option<ContentHash>,
 }
 
 /// An edge version as stored.
@@ -85,7 +91,8 @@ pub fn load_graph(conn: &Connection, snapshot: SnapshotId) -> Result<SnapshotGra
         let mut stmt = conn.prepare_cached(
             "SELECT v.entity_id, v.key, e.kind, e.language, v.name, v.qualified_name,
                     v.symbol_kind, p.raw, v.parent_entity_id, v.start_byte, v.end_byte,
-                    v.start_line, v.end_line
+                    v.start_line, v.end_line, v.content_hash, v.decl_fingerprint,
+                    v.body_fingerprint
              FROM entity_versions v
              JOIN entities e ON e.id = v.entity_id
              LEFT JOIN paths p ON p.id = v.path_id
@@ -109,10 +116,30 @@ pub fn load_graph(conn: &Connection, snapshot: SnapshotId) -> Result<SnapshotGra
                         r.get::<_, Option<u32>>(11)?,
                         r.get::<_, Option<u32>>(12)?,
                     ],
+                    [
+                        r.get::<_, Option<Vec<u8>>>(13)?,
+                        r.get::<_, Option<Vec<u8>>>(14)?,
+                        r.get::<_, Option<Vec<u8>>>(15)?,
+                    ],
                 ))
             })?;
-            let (id, key, kind, language, name, qualified_name, symbol_kind, raw, parent, span) =
-                row;
+            let (
+                id,
+                key,
+                kind,
+                language,
+                name,
+                qualified_name,
+                symbol_kind,
+                raw,
+                parent,
+                span,
+                hashes,
+            ) = row;
+            let [content_hash, decl_fingerprint, body_fingerprint] = hashes.map(|h| {
+                h.and_then(|b| <[u8; 32]>::try_from(b).ok())
+                    .map(ContentHash::from_bytes)
+            });
             let span = match span {
                 [
                     Some(start_byte),
@@ -142,6 +169,9 @@ pub fn load_graph(conn: &Connection, snapshot: SnapshotId) -> Result<SnapshotGra
                 path: raw.map(|r| paths::raw_to_path(&r)),
                 parent: parent.map(EntityId::new),
                 span,
+                content_hash,
+                decl_fingerprint,
+                body_fingerprint,
             });
         }
     }

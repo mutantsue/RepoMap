@@ -19,7 +19,10 @@ struct Lcg(u64);
 
 impl Lcg {
     fn next(&mut self, n: usize) -> usize {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         ((self.0 >> 33) as usize) % n
     }
 }
@@ -33,7 +36,8 @@ fn write(root: &Path, rel: &str, text: &str, stamp: u64) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(&path, text).unwrap();
     let file = fs::File::options().write(true).open(&path).unwrap();
-    file.set_modified(base_time() + Duration::from_secs(stamp)).unwrap();
+    file.set_modified(base_time() + Duration::from_secs(stamp))
+        .unwrap();
 }
 
 /// Canonical, id-free rendering of the current snapshot.
@@ -43,7 +47,11 @@ fn canonical(engine: &Engine, root: &Path) -> BTreeSet<String> {
     let conn = ProjectStore::new(engine.dirs(), id).open_reader().unwrap();
     let snapshot = current_snapshot(&conn).unwrap().unwrap();
     let graph = load_graph(&conn, snapshot).unwrap();
-    let keys: HashMap<_, _> = graph.entities.iter().map(|e| (e.id, e.key.clone())).collect();
+    let keys: HashMap<_, _> = graph
+        .entities
+        .iter()
+        .map(|e| (e.id, e.key.clone()))
+        .collect();
     let mut out = BTreeSet::new();
     for e in &graph.entities {
         out.insert(format!(
@@ -61,7 +69,8 @@ fn canonical(engine: &Engine, root: &Path) -> BTreeSet<String> {
             "R {} {} -> {} {} {} n={} line={:?} {}",
             e.kind,
             keys[&e.source],
-            e.target.map_or_else(|| e.target_key.clone().unwrap(), |t| keys[&t].clone()),
+            e.target
+                .map_or_else(|| e.target_key.clone().unwrap(), |t| keys[&t].clone()),
             e.resolution,
             e.confidence,
             e.candidate_count,
@@ -84,14 +93,39 @@ fn incremental_updates_equal_full_analysis() {
     let root = src.path();
     let mut stamp = 1;
     for i in 0..6 {
-        write(root, &format!("pkg/m{i}.py"), &py_module(i, &((i + 1) % 6).to_string(), 0), 0);
+        write(
+            root,
+            &format!("pkg/m{i}.py"),
+            &py_module(i, &((i + 1) % 6).to_string(), 0),
+            0,
+        );
     }
     write(root, "pkg/__init__.py", "", 0);
-    write(root, "web/util.ts", "export function fmt(x: number): string { return String(x); }\n", 0);
-    write(root, "web/main.ts", "import { fmt } from \"./util\";\nexport function main() { return fmt(1); }\n", 0);
+    write(
+        root,
+        "web/util.ts",
+        "export function fmt(x: number): string { return String(x); }\n",
+        0,
+    );
+    write(
+        root,
+        "web/main.ts",
+        "import { fmt } from \"./util\";\nexport function main() { return fmt(1); }\n",
+        0,
+    );
     write(root, "Cargo.toml", "[package]\nname = \"demo\"\n", 0);
-    write(root, "src/lib.rs", "mod a;\npub fn top() { a::run(); }\n", 0);
-    write(root, "src/a.rs", "pub fn run() { helper(); }\nfn helper() {}\n", 0);
+    write(
+        root,
+        "src/lib.rs",
+        "mod a;\npub fn top() { a::run(); }\n",
+        0,
+    );
+    write(
+        root,
+        "src/a.rs",
+        "pub fn run() { helper(); }\nfn helper() {}\n",
+        0,
+    );
 
     let data_inc = tempfile::tempdir().unwrap();
     let data_full = tempfile::tempdir().unwrap();
@@ -113,22 +147,38 @@ fn incremental_updates_equal_full_analysis() {
             // Body edit: only this file changes.
             0 | 1 => {
                 bodies[i] += 1;
-                write(root, &format!("pkg/m{i}.py"), &py_module(i, &callees[i], bodies[i]), stamp);
+                write(
+                    root,
+                    &format!("pkg/m{i}.py"),
+                    &py_module(i, &callees[i], bodies[i]),
+                    stamp,
+                );
             }
             // Call a different module (changes imports and the call target).
             2 => {
                 callees[i] = rng.next(6).to_string();
-                write(root, &format!("pkg/m{i}.py"), &py_module(i, &callees[i], bodies[i]), stamp);
+                write(
+                    root,
+                    &format!("pkg/m{i}.py"),
+                    &py_module(i, &callees[i], bodies[i]),
+                    stamp,
+                );
             }
             // Rename the function (callers become unresolved).
             3 => {
-                let text = py_module(i, &callees[i], bodies[i]).replace(&format!("def f{i}("), &format!("def g{i}("));
+                let text = py_module(i, &callees[i], bodies[i])
+                    .replace(&format!("def f{i}("), &format!("def g{i}("));
                 write(root, &format!("pkg/m{i}.py"), &text, stamp);
             }
             // Add a file that declares another `run` (changes candidates).
             4 => {
                 extra += 1;
-                write(root, &format!("pkg/extra{extra}.py"), "class X:\n    def run(self):\n        pass\n", stamp);
+                write(
+                    root,
+                    &format!("pkg/extra{extra}.py"),
+                    "class X:\n    def run(self):\n        pass\n",
+                    stamp,
+                );
             }
             // Delete an added file, or edit Rust.
             _ => {
@@ -136,7 +186,9 @@ fn incremental_updates_equal_full_analysis() {
                     fs::remove_file(root.join(format!("pkg/extra{extra}.py"))).unwrap();
                     extra -= 1;
                 } else {
-                    let body = format!("pub fn run() {{ helper(); helper(); }}\nfn helper() {{ let _ = {step}; }}\n");
+                    let body = format!(
+                        "pub fn run() {{ helper(); helper(); }}\nfn helper() {{ let _ = {step}; }}\n"
+                    );
                     write(root, "src/a.rs", &body, stamp);
                 }
             }
@@ -154,8 +206,15 @@ fn incremental_updates_equal_full_analysis() {
         );
         let stats = report.incremental.unwrap();
         if kind <= 1 {
-            assert_eq!(stats.reparsed, 1, "step {step}: a body edit parses one file");
-            assert!(stats.escalation.is_none(), "step {step}: {:?}", stats.escalation);
+            assert_eq!(
+                stats.reparsed, 1,
+                "step {step}: a body edit parses one file"
+            );
+            assert!(
+                stats.escalation.is_none(),
+                "step {step}: {:?}",
+                stats.escalation
+            );
         }
     }
 }
@@ -165,7 +224,12 @@ fn body_edit_reuses_everything_else() {
     let src = tempfile::tempdir().unwrap();
     let root = src.path();
     for i in 0..4 {
-        write(root, &format!("pkg/m{i}.py"), &py_module(i, &((i + 1) % 4).to_string(), 0), 0);
+        write(
+            root,
+            &format!("pkg/m{i}.py"),
+            &py_module(i, &((i + 1) % 4).to_string(), 0),
+            0,
+        );
     }
     let data = tempfile::tempdir().unwrap();
     let engine = Engine::with_dirs(AppDirs::new(data.path(), data.path()));
@@ -175,7 +239,10 @@ fn body_edit_reuses_everything_else() {
     let report = engine.update(root, &config, &cancel, &|_| {}).unwrap();
     let stats = report.incremental.unwrap();
     assert_eq!((stats.modified, stats.reparsed, stats.cached), (1, 1, 3));
-    assert_eq!(stats.reresolved, 1, "the surface did not change, so no caller is re-resolved");
+    assert_eq!(
+        stats.reresolved, 1,
+        "the surface did not change, so no caller is re-resolved"
+    );
     // The file and f2 changed (content and body fingerprints).
     assert_eq!(report.entities.added, 2);
     assert_eq!(report.entities.removed, 2);
@@ -183,7 +250,11 @@ fn body_edit_reuses_everything_else() {
     // A rename changes the surface: callers of f2 are re-resolved.
     let renamed = py_module(2, "3", 7).replace("def f2(", "def g2(");
     write(root, "pkg/m2.py", &renamed, 2);
-    let stats = engine.update(root, &config, &cancel, &|_| {}).unwrap().incremental.unwrap();
+    let stats = engine
+        .update(root, &config, &cancel, &|_| {})
+        .unwrap()
+        .incremental
+        .unwrap();
     assert_eq!(stats.reresolved, 2, "m2 and its importer m1");
 
     // Unchanged tree: nothing to do.

@@ -48,6 +48,24 @@ impl Report for IndexReport {
                 writeln!(out, "Note:       re-resolved every file ({reason})")?;
             }
         }
+        let moves: Vec<String> = [
+            "MODIFIED",
+            "RENAMED",
+            "MOVED",
+            "SPLIT",
+            "MERGED",
+            "AMBIGUOUS",
+        ]
+        .iter()
+        .filter_map(|r| {
+            self.lineage
+                .get(*r)
+                .map(|n| format!("{n} {}", r.to_lowercase()))
+        })
+        .collect();
+        if !moves.is_empty() {
+            writeln!(out, "Lineage:    {}", moves.join(", "))?;
+        }
         if !self.languages.is_empty() {
             let langs: Vec<String> = self
                 .languages

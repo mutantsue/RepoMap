@@ -21,6 +21,7 @@ use repomap_core::{
     AnalysisLevel, AppDirs, CancellationToken, Config, ContentHash, Diagnostic, EntityKind,
     Language, Resolution, SnapshotKind,
 };
+use repomap_history::{Item, LINEAGE_ALGORITHM_VERSION};
 use repomap_storage::{
     DeltaCounts, DependencyRecord, EdgeRecord, EdgeTarget, EntityRecord, FileStateRecord,
     InputKind, NewSnapshot, ProjectStore, Registry, RunKind, RunRecord, SnapshotContent,
@@ -114,6 +115,8 @@ pub struct IndexReport {
     pub edges: Changes,
     /// Resolution totals.
     pub resolution: ResolutionCounts,
+    /// Lineage links against the parent, by relation (`SAME` omitted).
+    pub lineage: BTreeMap<String, usize>,
     /// Reuse details for `update` runs.
     pub incremental: Option<IncrementalStats>,
     /// Elapsed wall-clock time in milliseconds.
@@ -558,6 +561,22 @@ pub fn run(
         stats.reresolved = set.len();
         break content;
     };
+    let mut content = content;
+    let mut lineage = BTreeMap::new();
+    if let Some(parent) = parent {
+        let old = repomap_storage::load_graph(&writer.conn, parent)?;
+        let old: Vec<Item> = old.entities.iter().map(Item::from).collect();
+        let new: Vec<Item> = content.entities.iter().map(Item::from).collect();
+        let mapped = repomap_history::lineage::map(&old, &new);
+        for link in &mapped.links {
+            *lineage
+                .entry(link.relation.as_str().to_owned())
+                .or_insert(0) += 1;
+        }
+        content.lineage = mapped.links;
+        content.aliases = mapped.aliases;
+    }
+    cancel.check()?;
     let resolution = resolution_counts(&content);
 
     let snapshot = NewSnapshot {
@@ -590,6 +609,7 @@ pub fn run(
         &run,
         WriteOptions {
             checkpoint_interval: config.history.checkpoint_interval,
+            lineage_algorithm: LINEAGE_ALGORITHM_VERSION,
         },
         cancel,
     )?;
@@ -628,6 +648,7 @@ pub fn run(
         entities: outcome.entities.into(),
         edges: outcome.edges.into(),
         resolution,
+        lineage,
         incremental: (mode == IndexMode::Incremental).then_some(stats),
         elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
     })
