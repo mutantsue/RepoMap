@@ -39,3 +39,7 @@ explicitly.
   JSON output, stdout/stderr separation, stable exit codes, Ctrl+C and
   --timeout cancellation, and contract tests against a committed cross-
   platform fixture.
+- Tree-sitter parsing framework with per-thread parser reuse, syntax-error
+  tolerance, declaration/body/interface fingerprints, and a Rust extractor
+  (items, impls, use trees, mod declarations, calls, type uses, trait
+  implementations).

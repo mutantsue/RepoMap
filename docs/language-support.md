@@ -24,7 +24,7 @@ release.
 
 | Language | Priority | Extensions | Target | Status | Notes |
 |---|---|---|---|---|---|
-| Rust | P0 | `.rs` | L3 | planned | `mod` tree, `use` paths, crate-relative paths; trait method calls are candidates. Macros are not expanded. |
+| Rust | P0 | `.rs` | L3 | in progress (L2) | `mod` tree, `use` paths, crate-relative paths; trait method calls are candidates. Macros are not expanded. |
 | Python | P0 | `.py`, `.pyi` | L3 | planned | Packages, relative imports, `__init__` re-exports; dynamic attributes are unresolved. |
 | JavaScript | P0 | `.js`, `.mjs`, `.cjs`, `.jsx` | L3 | planned | ESM and CommonJS `require` with literal specifiers; Node resolution. |
 | TypeScript | P0 | `.ts`, `.mts`, `.cts`, `.tsx` | L3 | planned | `tsconfig` `paths`/`baseUrl`; type-only imports recorded as `REFERENCES`. |

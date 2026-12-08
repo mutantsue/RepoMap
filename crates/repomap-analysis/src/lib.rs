@@ -6,9 +6,16 @@
 //!   references, imports and exports, call sites).
 //! - Per-language resolvers that attach resolution state, confidence, and
 //!   evidence to every relationship, keeping unresolved references.
-//! - Bounded graph algorithms over subgraphs read through
-//!   `repomap_core`'s graph traits: traversal, strongly connected components,
-//!   shortest and top-K paths, flow, impact, and metrics.
+//! - Bounded graph algorithms over subgraphs: traversal, strongly connected
+//!   components, shortest and top-K paths, flow, impact, and metrics.
 //!
 //! This crate is pure: it performs no database or Git access, so every
 //! algorithm can be tested in isolation.
+
+pub mod languages;
+pub mod model;
+pub mod parse;
+
+pub use languages::{available_level, extractor};
+pub use model::{Declaration, Import, ImportKind, ParsedFile, Reference, ReferenceKind};
+pub use parse::parse_file;

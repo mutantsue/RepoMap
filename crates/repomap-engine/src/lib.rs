@@ -90,7 +90,7 @@ impl Engine {
     }
 
     /// The analysis level this build provides for a language.
-    pub fn available_level(_language: Language) -> AnalysisLevel {
-        AnalysisLevel::File
+    pub fn available_level(language: Language) -> AnalysisLevel {
+        repomap_analysis::available_level(language)
     }
 }

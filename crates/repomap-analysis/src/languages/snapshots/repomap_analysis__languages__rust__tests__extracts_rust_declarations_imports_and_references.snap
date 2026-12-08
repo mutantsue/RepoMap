@@ -1,0 +1,40 @@
+---
+source: crates/repomap-analysis/src/languages/rust.rs
+expression: summary(&parse(SAMPLE))
+---
+decl struct AuthService L9-L11 pub
+decl trait Verifier L13-L15 pub
+decl method Verifier::verify L14 pub
+decl impl impl AuthService L17-L27
+decl method AuthService::new L18-L20 pub
+decl method AuthService::login L22-L26 pub
+decl impl impl Verifier for AuthService L29-L33
+decl method AuthService::verify L30-L32
+decl function helper L35-L38
+decl enum Role L40 pub
+decl variant Role::Admin L40 pub
+decl variant Role::Guest L40 pub
+decl constant MAX L41
+decl module inline L42
+decl function inline::nested L42 pub
+import Named std::collections [HashMap]
+import Named crate::store [Store]
+import Named crate::store [cache]
+import Named crate::store::cache [C]
+import Glob crate::store::prelude []
+import Named crate::model [User] reexport
+import ModuleDecl store []
+import ModuleDecl model [] reexport
+ref TypeUse Store from AuthService L10
+ref TypeUse User from Verifier::verify L14
+ref TypeUse AuthService from impl AuthService L17
+ref TypeUse Store from AuthService::new L18
+ref TypeUse AuthService from AuthService::new L19
+ref Call store::find_user from AuthService::login L23
+ref Call touch from AuthService::login L24 recv=self.store
+ref Call helper from AuthService::login L25
+ref Implement Verifier from impl Verifier for AuthService L29
+ref TypeUse AuthService from impl Verifier for AuthService L29
+ref TypeUse User from AuthService::verify L30
+ref TypeUse User from helper L35
+ref Call validate from helper L37

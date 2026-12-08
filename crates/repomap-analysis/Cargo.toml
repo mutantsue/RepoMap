@@ -12,6 +12,12 @@ publish.workspace = true
 
 [dependencies]
 repomap-core.workspace = true
+serde.workspace = true
+tree-sitter.workspace = true
+tree-sitter-rust.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
 
 [lints]
 workspace = true

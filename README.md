@@ -82,7 +82,7 @@ Tree-sitter alone does not guarantee L4/L5. Targets for the first releases:
 
 | Language | Priority | Target level | Status |
 |---|---|---|---|
-| Rust | P0 | L3 (limited call resolution) | planned |
+| Rust | P0 | L3 (limited call resolution) | in progress (L2) |
 | Python | P0 | L3 (limited call resolution) | planned |
 | JavaScript / TypeScript | P0 | L3 (statically resolvable calls) | planned |
 | Go, Java, C#, C, C++ | P1 | L2–L3 | planned |

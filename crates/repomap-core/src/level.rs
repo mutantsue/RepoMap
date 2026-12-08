@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
 /// How deeply a piece of code has been analyzed.
 ///
 /// Results are never presented with more confidence than the level of the
@@ -64,6 +66,22 @@ impl AnalysisLevel {
 impl fmt::Display for AnalysisLevel {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "L{}", self.number())
+    }
+}
+
+impl Serialize for AnalysisLevel {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.to_string())
+    }
+}
+
+impl<'de> Deserialize<'de> for AnalysisLevel {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        text.strip_prefix('L')
+            .and_then(|n| n.parse::<u8>().ok())
+            .and_then(Self::from_number)
+            .ok_or_else(|| serde::de::Error::custom(format!("invalid analysis level `{text}`")))
     }
 }
 
