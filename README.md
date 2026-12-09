@@ -6,10 +6,12 @@ Understand how your codebase is structured, how it flows, and how it has changed
 [![CI](https://github.com/mutantsue/RepoMap/actions/workflows/ci.yml/badge.svg)](https://github.com/mutantsue/RepoMap/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-> **Status: pre-alpha.** RepoMap is under active development. Everything below
-> marked *planned* is part of the [roadmap](docs/roadmap.md) and is not yet
-> available. Nothing in this README should be read as a performance or accuracy
-> claim until the corresponding benchmark is published.
+> **Status: 1.0.** Every capability below is available in the CLI and the
+> desktop app. Performance figures are published with their methodology in
+> [docs/benchmarks.md](docs/benchmarks.md), including the targets 1.0 does
+> not yet meet. 한국어 문서는 [docs/ko/README.md](docs/ko/README.md)를 참고하세요.
+
+![The RepoMap desktop app showing code health for its own source](docs/images/health.png)
 
 ---
 
@@ -96,9 +98,18 @@ See [docs/language-support.md](docs/language-support.md) for the detailed matrix
 
 ## Installation
 
-Pre-built binaries will be published on
-[GitHub Releases](https://github.com/mutantsue/RepoMap/releases) with SHA-256
-checksums starting at v0.1. Until then, build from source.
+Download the archive for your platform from
+[GitHub Releases](https://github.com/mutantsue/RepoMap/releases): Linux,
+macOS, and Windows, each for x64 and ARM64. Verify it against `SHA256SUMS`,
+extract it, and put `repomap` and `repomap-desktop` on your `PATH`:
+
+```bash
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+The binaries are not code-signed yet; see
+[docs/platforms.md](docs/platforms.md#installing-a-release) for the first-run
+steps on macOS and Windows.
 
 ### Build from source
 
@@ -150,6 +161,11 @@ stdout and diagnostics on stderr, and use stable exit codes. The full contract
 is in [docs/cli.md](docs/cli.md).
 
 ### Desktop app
+
+| | |
+|---|---|
+| ![Overview of an indexed project](docs/images/overview.png) | ![Impact of a method, with direct and indirect dependents](docs/images/impact.png) |
+| ![Static call flow from a method](docs/images/flow.png) | ![AI context bundle sections and token costs](docs/images/context.png) |
 
 Run `repomap-desktop`, then open a folder with **File → Open folder…**
 (`Ctrl+O`), by typing its path on the start screen, or from the recent

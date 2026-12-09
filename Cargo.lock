@@ -3638,7 +3638,7 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "repomap-analysis"
-version = "0.1.0-dev"
+version = "1.0.0"
 dependencies = [
  "insta",
  "repomap-core",
@@ -3659,7 +3659,7 @@ dependencies = [
 
 [[package]]
 name = "repomap-bench"
-version = "0.1.0-dev"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "criterion",
@@ -3673,7 +3673,7 @@ dependencies = [
 
 [[package]]
 name = "repomap-cli"
-version = "0.1.0-dev"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -3692,7 +3692,7 @@ dependencies = [
 
 [[package]]
 name = "repomap-core"
-version = "0.1.0-dev"
+version = "1.0.0"
 dependencies = [
  "blake3",
  "directories",
@@ -3707,7 +3707,7 @@ dependencies = [
 
 [[package]]
 name = "repomap-desktop"
-version = "0.1.0-dev"
+version = "1.0.0"
 dependencies = [
  "eframe",
  "image",
@@ -3721,7 +3721,7 @@ dependencies = [
 
 [[package]]
 name = "repomap-engine"
-version = "0.1.0-dev"
+version = "1.0.0"
 dependencies = [
  "notify",
  "rayon",
@@ -3739,7 +3739,7 @@ dependencies = [
 
 [[package]]
 name = "repomap-history"
-version = "0.1.0-dev"
+version = "1.0.0"
 dependencies = [
  "gix",
  "repomap-analysis",
@@ -3753,7 +3753,7 @@ dependencies = [
 
 [[package]]
 name = "repomap-storage"
-version = "0.1.0-dev"
+version = "1.0.0"
 dependencies = [
  "blake3",
  "repomap-core",

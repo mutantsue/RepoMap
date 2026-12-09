@@ -9,6 +9,42 @@ explicitly.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-09
+
+First stable release. RepoMap indexes a local repository into a temporal,
+versioned graph of files, modules, and symbols, and answers structure,
+dependency, flow, impact, history, and health questions from the command
+line (`repomap`) or a native desktop app (`repomap-desktop`). Analysis is
+local and offline; source code is never uploaded or modified.
+
+Highlights:
+
+- Nine languages at module-level resolution (L3): Python, JavaScript,
+  TypeScript, Rust, Go, Java, C#, C, and C++.
+- Snapshots per Git commit, working tree, or local state, with incremental
+  updates that equal a full analysis, symbol lineage across renames and
+  moves, and diffs between any two revisions.
+- Impact analysis with evidence paths, static call flow, cycles, code health
+  metrics with Git hotspots, AI context bundles with secret redaction, and
+  exports to Markdown, JSON, Mermaid, CSV, DOT, GraphML, SVG, and PNG.
+- Release archives for Linux, macOS, and Windows (x64 and ARM64) with
+  SHA-256 checksums.
+
+### Known limitations
+
+- Single-file updates take time proportional to the whole project: about
+  15 s on a 10,000-file synthetic project against a 1 s target. Search,
+  cancellation, and memory are within their targets. See
+  [docs/benchmarks.md](docs/benchmarks.md).
+- The graph view's layered layout becomes hard to read on dense graphs
+  (hundreds of edges between a few dozen nodes); filter by relationship
+  kind, limit the hops, or drill down from packages instead.
+- Calls through variables whose type is not declared are reported as
+  candidates, not resolved edges.
+- Release binaries are not code-signed; see
+  [docs/platforms.md](docs/platforms.md#installing-a-release) for first-run
+  steps on macOS and Windows.
+
 ### Added
 
 - Project documentation: README, security policy, contributing guide, code of
@@ -148,11 +184,22 @@ explicitly.
   during-write recovery test, AT-15 security suite (also run with the network
   blocked), AT-13 golden results on every platform, `repomap-desktop --smoke-
   test`, and published methodology and results in docs/benchmarks.md.
+- Release workflow: a version tag runs the quality gate, builds six
+  targets (Linux, macOS, and Windows on x64 and ARM64), packages archives
+  with per-archive SHA-256 files and a combined `SHA256SUMS`, and publishes
+  a GitHub Release with notes from this changelog.
+- `repomap-desktop --screenshots DIR PROJECT [FOCUS]` regenerates the
+  documentation screenshots; Korean documentation in `docs/ko/`.
 
 ### Fixed
 
+- The AI Context view says "1 likely secret was redacted" instead of "1
+  likely secrets were redacted".
 - Metrics and exports no longer fail in shallow Git clones: history ends at
   the clone boundary, the change-frequency window is marked truncated, and a
   note explains why.
 - Calls inside TypeScript template substitutions (`${...}`) and Python
   f-string interpolations are now recorded as references.
+
+[Unreleased]: https://github.com/mutantsue/RepoMap/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/mutantsue/RepoMap/releases/tag/v1.0.0

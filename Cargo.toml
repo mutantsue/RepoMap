@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0-dev"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.97"
 license = "MIT"
@@ -14,12 +14,12 @@ publish = false
 
 [workspace.dependencies]
 # Internal crates
-repomap-core = { path = "crates/repomap-core", version = "0.1.0-dev" }
-repomap-analysis = { path = "crates/repomap-analysis", version = "0.1.0-dev" }
-repomap-storage = { path = "crates/repomap-storage", version = "0.1.0-dev" }
-repomap-history = { path = "crates/repomap-history", version = "0.1.0-dev" }
-repomap-engine = { path = "crates/repomap-engine", version = "0.1.0-dev" }
-repomap-bench = { path = "crates/repomap-bench", version = "0.1.0-dev" }
+repomap-core = { path = "crates/repomap-core", version = "1.0.0" }
+repomap-analysis = { path = "crates/repomap-analysis", version = "1.0.0" }
+repomap-storage = { path = "crates/repomap-storage", version = "1.0.0" }
+repomap-history = { path = "crates/repomap-history", version = "1.0.0" }
+repomap-engine = { path = "crates/repomap-engine", version = "1.0.0" }
+repomap-bench = { path = "crates/repomap-bench", version = "1.0.0" }
 
 # External crates. Versions are pinned here when a crate is first used and
 # locked in Cargo.lock. See docs/architecture.md for the planned stack.

@@ -196,10 +196,13 @@ impl App {
         if !bundle.redactions.is_empty() {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
-                format!(
-                    "{} likely secrets were redacted. Review the text before sharing it.",
-                    bundle.redactions.len()
-                ),
+                match bundle.redactions.len() {
+                    1 => "1 likely secret was redacted. Review the text before sharing it."
+                        .to_owned(),
+                    n => format!(
+                        "{n} likely secrets were redacted. Review the text before sharing it."
+                    ),
+                },
             )
             .on_hover_text(
                 bundle

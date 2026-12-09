@@ -93,7 +93,22 @@ Legend: ✅ done · 🚧 in progress · ⬜ planned
 |---|---|---|---|---|
 | 28 | `feat(analysis): add Go, Java, C#, C, and C++ support` | Extractors and resolvers at L2–L3, language matrix update | P1 languages | ✅ |
 | 29 | `test: add benchmarks, stress, recovery, and security suites` | Synthetic repository generator, criterion benchmarks, published methodology, randomized incremental ≡ full, kill-during-write recovery, network-blocked security run, GUI smoke test | AT-13, AT-14, AT-15, **v0.9 gate** | ✅ |
-| 30 | `release: add packaging workflow and finalize 1.0 documentation` | Tag → quality gate → per-platform archives → SHA-256 → GitHub Release, platform docs, Korean documentation, screenshots, CHANGELOG for 1.0 | **v1.0 gate** | ⬜ |
+| 30 | `release: add packaging workflow and finalize 1.0 documentation` | Tag → quality gate → per-platform archives → SHA-256 → GitHub Release, platform docs, Korean documentation, screenshots, CHANGELOG for 1.0 | **v1.0 gate** | ✅ |
+
+## After 1.0
+
+Measured gaps and follow-ups, in priority order:
+
+1. **Update cost proportional to the change.** Single-file updates still do
+   whole-project work in the resolve and write stages (about 15 s on 10,000
+   files; target 1 s). Limit lineage mapping to changed files and keep the
+   current snapshot as a delta on top of the last checkpoint. See
+   [benchmarks.md](benchmarks.md#known-limitation-update-cost-grows-with-the-project).
+2. **Graph layout for dense graphs.** The layered layout stacks long chains
+   into one column and becomes unreadable with hundreds of edges.
+3. **Scale validation** at the 100,000-file target and automated UI frame
+   time measurement (60 FPS target).
+4. **Signed releases**: macOS notarization and Windows code signing.
 
 ## Working agreements
 

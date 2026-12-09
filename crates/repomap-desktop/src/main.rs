@@ -7,7 +7,8 @@ use repomap_engine::Engine;
 
 use std::path::PathBuf;
 
-const USAGE: &str = "usage: repomap-desktop [--smoke-test [PROJECT]]";
+const USAGE: &str =
+    "usage: repomap-desktop [--smoke-test [PROJECT] | --screenshots DIR PROJECT [FOCUS]]";
 
 fn main() -> eframe::Result {
     let engine = match Engine::from_env() {
@@ -29,6 +30,22 @@ fn main() -> eframe::Result {
                 Ok(())
             } else {
                 eprintln!("error: smoke test did not finish");
+                std::process::exit(1);
+            }
+        }
+        Some(flag) if flag == "--screenshots" => {
+            // Saves a PNG of each main view, with FOCUS (a qualified name)
+            // selected, for the documentation.
+            let (Some(dir), Some(project)) = (args.next(), args.next()) else {
+                eprintln!("error: --screenshots needs DIR and PROJECT\n{USAGE}");
+                std::process::exit(2);
+            };
+            let focus = args.next().map(|f| f.to_string_lossy().into_owned());
+            if repomap_desktop::screenshots(engine, project.into(), dir.clone().into(), focus)? {
+                println!("screenshots saved to {}", PathBuf::from(dir).display());
+                Ok(())
+            } else {
+                eprintln!("error: screenshots were not all saved");
                 std::process::exit(1);
             }
         }

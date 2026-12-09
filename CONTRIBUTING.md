@@ -112,6 +112,10 @@ Expectations:
 - **Performance.** Changes to hot paths are measured with `cargo bench -p
   repomap-bench` or `cargo run --release -p repomap-bench`, following
   [docs/benchmarks.md](docs/benchmarks.md).
+- **Screenshots.** The images in `docs/images/` are regenerated with
+  `repomap-desktop --screenshots docs/images <repository root>
+  Engine::index` (under `xvfb-run` on a headless Linux machine) and are
+  committed only when the interface changes visibly.
 - **No panics on user input.** Malformed source, non-UTF-8 paths, permission
   errors, and broken symlinks are diagnostics, not crashes.
 - **Honest output.** Results that are inferred, unresolved, or truncated must be

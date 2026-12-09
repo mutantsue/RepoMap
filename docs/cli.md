@@ -1,13 +1,13 @@
 # CLI Contract
 
 The `repomap` binary is the scripting and CI interface to RepoMap. This
-document is the design contract; each command is confirmed by contract tests
-(`crates/repomap-cli/tests/`) when it is implemented. Commands not yet
-implemented are listed in the [roadmap](roadmap.md).
+document is the contract for 1.x: every command below is covered by the
+contract tests in `crates/repomap-cli/tests/`, and changes to documented
+output follow semantic versioning.
 
 ## Commands
 
-| Command | Purpose | Milestone |
+| Command | Purpose | Since |
 |---|---|---|
 | `repomap scan <path>` | Scan files and report what would be analyzed (no index written). | v0.1 |
 | `repomap info <path>` | Show project, index, and snapshot status. | v0.1 |
@@ -16,22 +16,22 @@ implemented are listed in the [roadmap](roadmap.md).
 | `repomap index <path>` | Full analysis; publishes a snapshot. | v0.2 |
 | `repomap graph <path> [--depth N] [--level symbol\|file\|module\|package]` | Print a bounded dependency graph. | v0.2 |
 | `repomap snapshot list <path>` | List snapshots (DAG, kind, status, pinned). | v0.2 |
-| `repomap snapshot pin\|unpin <path> <id>` | Protect a snapshot from retention. | v0.3 (available) |
-| `repomap snapshot gc <path> [--dry-run]` | Apply the retention policy now. | v0.3 (available) |
-| `repomap update <path>` | Incremental analysis of changes since the last snapshot. | v0.3 (available) |
-| `repomap diff <path> --from <rev> --to <rev>` | File, symbol, and edge diff between snapshots. | v0.3 (available) |
-| `repomap history <path> --symbol <name\|id>` | Lineage, past names/locations, and commits for a symbol. | v0.3 (available) |
-| `repomap impact <path> --file <path> \| --symbol <name>` | Direct and indirect impact with evidence paths and related tests. | v0.4 (available) |
-| `repomap cycles <path> [--level ...]` | Dependency cycles (SCC groups). | v0.4 (available) |
-| `repomap flow <path> --symbol <s> --direction callees\|callers [--depth N]` | Static flow from or to a symbol. | v0.4 (available) |
-| `repomap flow <path> --from-symbol <a> --to-symbol <b> [--top-k K]` | Bounded path search between symbols. | v0.4 (available) |
-| `repomap flow-diff <path> --from <rev> --to <rev> --symbol <s>` | Compare flows between snapshots. | v0.4 (available) |
-| `repomap search <path> --query <q> [--kind ...] [--code]` | Search files, paths, symbols, and code. | v0.4 (available) |
-| `repomap context <path> --symbol <s> [--include-history] [--include-flow] [--budget N]` | Build an AI context bundle. | v0.4 (available) |
-| `repomap watch <path> [--no-initial-update]` | Watch for changes and update incrementally. | v0.6 (available) |
-| `repomap metrics <path> [--rev <rev>] [--compare <rev>] [--scope <dir>]` | Code health metrics, change frequency, and hotspots. | v0.6 (available) |
-| `repomap export <path> --to markdown\|json\|mermaid\|csv\|dot\|graphml [--what graph\|functions\|files]` | Export graphs and metric tables as documents. | v0.6 (available) |
-| `repomap open <path> --file <path> [--line N] \| --symbol <s>` | Open a file or symbol in the external editor at its line. | v0.6 (available) |
+| `repomap snapshot pin\|unpin <path> <id>` | Protect a snapshot from retention. | v0.3 |
+| `repomap snapshot gc <path> [--dry-run]` | Apply the retention policy now. | v0.3 |
+| `repomap update <path>` | Incremental analysis of changes since the last snapshot. | v0.3 |
+| `repomap diff <path> --from <rev> --to <rev>` | File, symbol, and edge diff between snapshots. | v0.3 |
+| `repomap history <path> --symbol <name\|id>` | Lineage, past names/locations, and commits for a symbol. | v0.3 |
+| `repomap impact <path> --file <path> \| --symbol <name>` | Direct and indirect impact with evidence paths and related tests. | v0.4 |
+| `repomap cycles <path> [--level ...]` | Dependency cycles (SCC groups). | v0.4 |
+| `repomap flow <path> --symbol <s> --direction callees\|callers [--depth N]` | Static flow from or to a symbol. | v0.4 |
+| `repomap flow <path> --from-symbol <a> --to-symbol <b> [--top-k K]` | Bounded path search between symbols. | v0.4 |
+| `repomap flow-diff <path> --from <rev> --to <rev> --symbol <s>` | Compare flows between snapshots. | v0.4 |
+| `repomap search <path> --query <q> [--kind ...] [--code]` | Search files, paths, symbols, and code. | v0.4 |
+| `repomap context <path> --symbol <s> [--include-history] [--include-flow] [--budget N]` | Build an AI context bundle. | v0.4 |
+| `repomap watch <path> [--no-initial-update]` | Watch for changes and update incrementally. | v0.6 |
+| `repomap metrics <path> [--rev <rev>] [--compare <rev>] [--scope <dir>]` | Code health metrics, change frequency, and hotspots. | v0.6 |
+| `repomap export <path> --to markdown\|json\|mermaid\|csv\|dot\|graphml [--what graph\|functions\|files]` | Export graphs and metric tables as documents. | v0.6 |
+| `repomap open <path> --file <path> [--line N] \| --symbol <s>` | Open a file or symbol in the external editor at its line. | v0.6 |
 
 ### `index`
 

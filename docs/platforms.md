@@ -15,6 +15,45 @@ browser engine.
 
 Priorities follow [requirements.md](requirements.md#platforms).
 
+## Installing a release
+
+Each [GitHub Release](https://github.com/mutantsue/RepoMap/releases) has one
+archive per target, a `.sha256` file per archive, and a combined
+`SHA256SUMS`:
+
+| Target | Archive |
+|---|---|
+| Linux x64 (glibc 2.35+) | `repomap-<version>-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux ARM64 (glibc 2.35+) | `repomap-<version>-aarch64-unknown-linux-gnu.tar.gz` |
+| macOS Apple Silicon | `repomap-<version>-aarch64-apple-darwin.tar.gz` |
+| macOS Intel | `repomap-<version>-x86_64-apple-darwin.tar.gz` |
+| Windows x64 | `repomap-<version>-x86_64-pc-windows-msvc.zip` |
+| Windows ARM64 | `repomap-<version>-aarch64-pc-windows-msvc.zip` |
+
+An archive holds `repomap` and `repomap-desktop` (`.exe` on Windows), the
+README, license, changelog, security policy, example configuration, and the
+CLI, platform, and language reference. Nothing is installed system-wide:
+put the two binaries anywhere on your `PATH`.
+
+Verify the download before running it:
+
+```bash
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+On macOS use `shasum -a 256 --check --ignore-missing SHA256SUMS`; on
+Windows, compare the output of
+`Get-FileHash repomap-<version>-x86_64-pc-windows-msvc.zip` with the
+archive's `.sha256` file.
+
+The binaries are not code-signed yet. On **macOS**, Gatekeeper blocks
+programs downloaded from the internet that are not notarized; after
+verifying the checksum, remove the quarantine attribute from the extracted
+folder with `xattr -dr com.apple.quarantine repomap-<version>-<target>`. On
+**Windows**, SmartScreen may warn on first launch; choose **More info → Run
+anyway** after verifying the checksum. Release archives are built by the
+public workflow in `.github/workflows/release.yml` from the tagged commit.
+
 ## Linux runtime libraries
 
 The desktop app loads these libraries at runtime. Most desktop distributions

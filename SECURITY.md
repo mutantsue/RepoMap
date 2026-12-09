@@ -5,14 +5,19 @@ Security and privacy are product requirements, not afterthoughts.
 
 ## Supported versions
 
-RepoMap is pre-1.0. Only the latest released minor version receives security
-fixes.
+Security fixes are released for the latest minor version of the current
+major version.
 
 | Version | Supported |
 |---|---|
-| latest `0.x` release | yes |
-| older releases | no |
+| latest `1.x` release | yes |
+| older `1.x` minor releases | no; upgrade to the latest `1.x` |
+| `0.x` development builds | no |
 | `main` branch | best effort |
+
+Release archives are built by `.github/workflows/release.yml` from the
+tagged commit and published with SHA-256 checksums; verify them before
+running the binaries (see [docs/platforms.md](docs/platforms.md#installing-a-release)).
 
 ## Reporting a vulnerability
 
